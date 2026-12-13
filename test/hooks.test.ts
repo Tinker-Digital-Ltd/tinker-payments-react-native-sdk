@@ -93,3 +93,9 @@ test('identifier change clears previous data', async () => {
   await act(async () => {});
   assert.equal(seen.current!.data?.identifier as string, 'b');
 });
+
+test('empty customer token keeps the INVALID_TOKEN code', async () => {
+  const client = new TinkerClient({ publicKey: 'pk_test_x', getCustomerToken: async () => '' });
+  const result = await render(() => useCustomerInfo(client));
+  assert.equal((result().error as errors.TinkerError).code, 'INVALID_TOKEN');
+});
