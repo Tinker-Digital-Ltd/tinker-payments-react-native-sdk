@@ -1,2 +1,3 @@
 export * from 'tinker-payments-web-sdk';
-export { useCustomerInfo, useEntitlement, useOfferings, type QueryResult } from './hooks';
+export * from './native';
+export { useCustomerInfo, useEntitlement, useOfferings, usePurchase, type PurchaseState, type QueryResult } from './hooks';

@@ -1,0 +1,284 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import {
+  BillingUnavailableError,
+  LoginRequiredError,
+  NativeModuleNotLinkedError,
+  NotConfiguredError,
+  ProductUnavailableError,
+  Tinker,
+  TinkerNative,
+  UseStoreBillingError,
+  WalletNotSupportedError,
+  errors,
+  useCustomerInfo,
+  useEntitlement,
+  useOfferings,
+  usePurchase,
+  type CustomerInfo,
+  type NativeBridge,
+  type NativeModuleSpec,
+  type NativePackage,
+  type PaymentMethod,
+  type PurchaseState
+} from '../src';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const info = { external_customer_id: 'c1' } as CustomerInfo;
+const pkg = { identifier: 'monthly', offering_identifier: 'default', store_price: '$4.99', is_available: true } as NativePackage;
+const yearly = { ...pkg, identifier: 'yearly' } as NativePackage;
+const method: PaymentMethod = { method: 'card', name: 'Card', fields: [], completes: 'redirect' };
+
+function makeBridge(overrides: Partial<Record<keyof NativeModuleSpec, unknown>> = {}) {
+  const calls: { name: string; args: unknown[] }[] = [];
+  const listeners = new Map<string, Set<(payload: unknown) => void>>();
+  const results: Record<string, unknown> = { logIn: info, getCustomerInfo: info, purchase: { type: 'userCancelled' }, ...overrides };
+  const module = new Proxy({}, {
+    get: (_, name: string) => async (...args: unknown[]) => {
+      calls.push({ name, args });
+      const result = results[name];
+      if (result instanceof Error || (result && typeof result === 'object' && 'reject' in result)) throw (result as { reject: unknown }).reject ?? result;
+      return typeof result === 'function' ? result(...args) : result;
+    }
+  }) as NativeModuleSpec;
+  const bridge: NativeBridge = {
+    module,
+    addListener(event, listener) {
+      const set = listeners.get(event) ?? new Set();
+      set.add(listener);
+      listeners.set(event, set);
+      return () => set.delete(listener);
+    }
+  };
+  const emit = (event: string, payload: unknown) => listeners.get(event)?.forEach((l) => l(payload));
+  return { tinker: new TinkerNative(() => bridge), calls, emit, listeners };
+}
+
+const reject = (code: string, message: string, userInfo?: object) => ({ reject: { code, message, userInfo } });
+
+test('methods pass arguments to the native module and return its result', async () => {
+  const { tinker, calls } = makeBridge({
+    getEntitlement: { identifier: 'pro', is_active: true },
+    isEntitled: true,
+    getOfferings: { current_offering_identifier: 'default', offerings: [], experiment: null },
+    getPaymentMethods: [method],
+    configure: undefined
+  });
+  await tinker.configure({ publicKey: 'pk_test_x', baseUrl: 'http://localhost:8080', logLevel: 'debug' });
+  await tinker.configure({ publicKey: 'pk_test_x' });
+  assert.equal(await tinker.logIn('tok'), info);
+  assert.equal(await tinker.getCustomerInfo(), info);
+  assert.equal((await tinker.getEntitlement('pro')).is_active, true);
+  assert.equal(await tinker.isEntitled('pro'), true);
+  assert.equal((await tinker.getOfferings()).current_offering_identifier, 'default');
+  await tinker.setAttributes({ email: 'a@b.c', old: null });
+  await tinker.restorePurchases();
+  assert.deepEqual(await tinker.getPaymentMethods({ currency: 'KES', country: 'KE' }), [method]);
+  await tinker.getPaymentMethods();
+  await tinker.cancelSubscription('sub_1');
+  await tinker.logOut();
+  assert.deepEqual(
+    calls.map((c) => [c.name, ...c.args]),
+    [
+      ['configure', 'pk_test_x', 'http://localhost:8080', 'debug'],
+      ['configure', 'pk_test_x', null, null],
+      ['logIn', 'tok'],
+      ['getCustomerInfo'],
+      ['getEntitlement', 'pro'],
+      ['isEntitled', 'pro'],
+      ['getOfferings'],
+      ['setAttributes', { email: 'a@b.c', old: null }],
+      ['restorePurchases'],
+      ['getPaymentMethods', 'KES', 'KE'],
+      ['getPaymentMethods', null, null],
+      ['cancelSubscription', 'sub_1'],
+      ['logOut']
+    ]
+  );
+});
+
+test('purchase sends package references and maps the three results', async () => {
+  const { tinker, calls } = makeBridge({ purchase: { type: 'success', customerInfo: info } });
+  const result = await tinker.purchase(pkg, { replacing: yearly, replacementMode: 'CHARGE_FULL_PRICE' });
+  assert.deepEqual(result, { type: 'success', customerInfo: info });
+  await tinker.purchase(pkg);
+  assert.deepEqual(calls[0].args, [{ offeringIdentifier: 'default', identifier: 'monthly' }, { offeringIdentifier: 'default', identifier: 'yearly' }, 'CHARGE_FULL_PRICE']);
+  assert.deepEqual(calls[1].args, [{ offeringIdentifier: 'default', identifier: 'monthly' }, null, null]);
+  for (const outcome of [{ type: 'userCancelled' }, { type: 'pending' }]) {
+    assert.deepEqual(await makeBridge({ purchase: outcome }).tinker.purchase(pkg), outcome);
+  }
+});
+
+test('pay sends a package or a product id and returns every outcome', async () => {
+  const outcomes = [{ type: 'success', customerInfo: info }, { type: 'pending', paymentId: 'p1' }, { type: 'cancelled' }, { type: 'failed', status: 'expired' }];
+  for (const outcome of outcomes) {
+    const { tinker, calls } = makeBridge({ pay: outcome });
+    assert.deepEqual(await tinker.pay({ package: pkg, method, details: { phone: '254700000000' } }), outcome);
+    assert.deepEqual(await tinker.pay({ productId: 'prod_1', method }), outcome);
+    assert.deepEqual(calls[0].args, [{ package: { offeringIdentifier: 'default', identifier: 'monthly' } }, method, { phone: '254700000000' }]);
+    assert.deepEqual(calls[1].args, [{ productId: 'prod_1' }, method, {}]);
+  }
+});
+
+test('showManageSubscriptions passes an optional package', async () => {
+  const { tinker, calls } = makeBridge();
+  await tinker.showManageSubscriptions();
+  await tinker.showManageSubscriptions(pkg);
+  assert.deepEqual(calls.map((c) => c.args), [[null], [{ offeringIdentifier: 'default', identifier: 'monthly' }]]);
+});
+
+test('native errors map to the web SDK and native error classes', async () => {
+  const cases: [ReturnType<typeof reject>, new (...args: never[]) => Error][] = [
+    [reject('NETWORK', 'Could not reach Tinker'), errors.NetworkError],
+    [reject('API', 'Bad', { apiCode: 'X', status: 400 }), errors.ApiError],
+    [reject('NOT_CONFIGURED', 'configure first'), NotConfiguredError],
+    [reject('PRODUCT_UNAVAILABLE', 'no product', { productId: 'p' }), ProductUnavailableError],
+    [reject('LOGIN_REQUIRED', 'log in'), LoginRequiredError],
+    [reject('USE_STORE_BILLING', 'use store'), UseStoreBillingError],
+    [reject('WALLET_NOT_SUPPORTED', 'no wallet'), WalletNotSupportedError],
+    [reject('BILLING_UNAVAILABLE', 'no billing', { responseCode: 3 }), BillingUnavailableError],
+    [reject('NO_ACTIVITY', 'no activity'), errors.TinkerError]
+  ];
+  for (const [failure, expected] of cases) {
+    const { tinker } = makeBridge({ purchase: failure });
+    const error = await tinker.purchase(pkg).then(
+      () => assert.fail('should reject'),
+      (e: Error) => e
+    );
+    assert.ok(error instanceof expected, failure.reject.code);
+    assert.ok(error instanceof errors.TinkerError);
+    assert.equal(error.message, failure.reject.message);
+  }
+});
+
+test('api errors keep code, status, request id and retry-after', async () => {
+  const { tinker } = makeBridge({
+    getOfferings: reject('API', 'Slow down. To fix: wait.', { apiCode: 'RATE_LIMIT_EXCEEDED', status: 429, requestId: 'req_1', retryAfter: '30' })
+  });
+  const error = (await tinker.getOfferings().catch((e: unknown) => e)) as errors.ApiError;
+  assert.ok(error instanceof errors.ApiError);
+  assert.deepEqual([error.errorCode, error.httpStatus, error.requestId, error.retryAfter], ['RATE_LIMIT_EXCEEDED', 429, 'req_1', '30']);
+  assert.equal(error.message, 'Slow down. To fix: wait.');
+});
+
+test('billing errors keep the response code', async () => {
+  const { tinker } = makeBridge({ purchase: reject('BILLING_UNAVAILABLE', 'no billing', { responseCode: 3 }) });
+  const error = (await tinker.purchase(pkg).catch((e: unknown) => e)) as BillingUnavailableError;
+  assert.equal(error.responseCode, 3);
+});
+
+test('token provider round trip', async () => {
+  let tokens = 0;
+  const { tinker, calls, emit } = makeBridge({ logInWithTokenProvider: info, tokenProviderReply: undefined });
+  await tinker.logInWithTokenProvider(async () => `token-${++tokens}`);
+  emit('tinkerTokenRequest', { id: 'r1' });
+  await new Promise((resolve) => setImmediate(resolve));
+  emit('tinkerTokenRequest', { id: 'r2' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.filter((c) => c.name === 'tokenProviderReply').map((c) => c.args), [['r1', 'token-1', null], ['r2', 'token-2', null]]);
+});
+
+test('token provider failure is reported to native, a second login replaces the provider', async () => {
+  const { tinker, calls, emit, listeners } = makeBridge({ logInWithTokenProvider: info });
+  await tinker.logInWithTokenProvider(async () => {
+    throw new Error('backend down');
+  });
+  emit('tinkerTokenRequest', { id: 'r1' });
+  await new Promise((resolve) => setImmediate(resolve));
+  await tinker.logInWithTokenProvider(async () => 'fresh');
+  emit('tinkerTokenRequest', { id: 'r2' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.filter((c) => c.name === 'tokenProviderReply').map((c) => c.args), [['r1', null, 'backend down'], ['r2', 'fresh', null]]);
+  assert.equal(listeners.get('tinkerTokenRequest')!.size, 1);
+  await tinker.logOut();
+  assert.equal(listeners.get('tinkerTokenRequest')!.size, 0);
+});
+
+test('customer info listener receives updates until unsubscribed', () => {
+  const { tinker, emit } = makeBridge();
+  const seen: CustomerInfo[] = [];
+  const unsubscribe = tinker.addCustomerInfoListener((i) => seen.push(i));
+  emit('tinkerCustomerInfo', info);
+  unsubscribe();
+  emit('tinkerCustomerInfo', info);
+  assert.deepEqual(seen, [info]);
+});
+
+test('missing native module rejects with a clear error', async () => {
+  const error = await Tinker.getCustomerInfo().catch((e: unknown) => e);
+  assert.ok(error instanceof NativeModuleNotLinkedError);
+  assert.equal((error as NativeModuleNotLinkedError).code, 'NATIVE_MODULE_NOT_LINKED');
+  assert.match((error as Error).message, /Expo Go/);
+  assert.throws(() => Tinker.addCustomerInfoListener(() => {}), NativeModuleNotLinkedError);
+});
+
+async function renderPurchase(client: Parameters<typeof usePurchase>[0]) {
+  let current!: PurchaseState;
+  function Probe() {
+    current = usePurchase(client);
+    return null;
+  }
+  await act(async () => {
+    create(React.createElement(Probe));
+  });
+  return () => current;
+}
+
+test('usePurchase tracks result, loading and errors', async () => {
+  let outcome: unknown = { type: 'pending' };
+  const client = {
+    purchase: async () => {
+      if (outcome instanceof Error) throw outcome;
+      return outcome as never;
+    },
+    restorePurchases: async () => info
+  };
+  const state = await renderPurchase(client);
+  assert.deepEqual([state().loading, state().result, state().error], [false, null, null]);
+  await act(async () => {
+    assert.deepEqual(await state().purchase(pkg), { type: 'pending' });
+  });
+  assert.deepEqual(state().result, { type: 'pending' });
+  outcome = new LoginRequiredError('log in');
+  await act(async () => {
+    assert.equal(await state().purchase(pkg), null);
+  });
+  assert.ok(state().error instanceof LoginRequiredError);
+  assert.equal(state().loading, false);
+  await act(async () => {
+    assert.equal(await state().restore(), info);
+  });
+  assert.equal(state().error, null);
+});
+
+test('usePurchase passes options to the native client', async () => {
+  const seen: unknown[][] = [];
+  const state = await renderPurchase({ purchase: async (...args) => (seen.push(args), { type: 'userCancelled' as const }), restorePurchases: async () => info });
+  await act(async () => {
+    await state().purchase(pkg, { replacing: yearly });
+  });
+  assert.deepEqual(seen, [[pkg, { replacing: yearly }]]);
+});
+
+test('existing hooks load from the native client', async () => {
+  const { tinker } = makeBridge({
+    getEntitlement: { identifier: 'pro', is_active: true },
+    getOfferings: { current_offering_identifier: 'default', offerings: [], experiment: null }
+  });
+  let customer: unknown, entitlement: unknown, offerings: unknown;
+  function Probe() {
+    customer = useCustomerInfo(tinker).data;
+    entitlement = useEntitlement(tinker, 'pro').data;
+    offerings = useOfferings(tinker).data;
+    return null;
+  }
+  await act(async () => {
+    create(React.createElement(Probe));
+  });
+  assert.equal(customer, info);
+  assert.deepEqual(entitlement, { identifier: 'pro', is_active: true });
+  assert.equal((offerings as { current_offering_identifier: string }).current_offering_identifier, 'default');
+});
