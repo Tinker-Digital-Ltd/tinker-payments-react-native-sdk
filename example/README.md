@@ -6,4 +6,4 @@ Minimal app for the React Native SDK.
 2. `npm install`, then `cd ios && pod install` (iOS).
 3. `npm run ios` or `npm run android`.
 
-The native SDKs are resolved by local path (see `ios/Podfile`) and Maven Local (`co.ke.tinker:payments-android`).
+The native SDKs are resolved by local path (see `ios/Podfile`) and Maven Local (`ke.co.tinker:payments-android`).
