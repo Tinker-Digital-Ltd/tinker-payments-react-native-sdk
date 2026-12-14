@@ -112,6 +112,19 @@ test('purchase sends package references and maps the three results', async () =>
   }
 });
 
+test('test store packages keep their price and availability, a failed test purchase is a store error', async () => {
+  const testPkg = { ...pkg, store_price: 'KES 499.00' } as NativePackage;
+  const offerings = { current_offering_identifier: 'default', offerings: [{ identifier: 'default', packages: [testPkg] }], experiment: null };
+  const { tinker } = makeBridge({ getOfferings: offerings });
+  const [loaded] = (await tinker.getOfferings()).offerings[0].packages as NativePackage[];
+  assert.equal(loaded.store_price, 'KES 499.00');
+  assert.equal(loaded.is_available, true);
+  const failed = await makeBridge({ purchase: reject('STORE', 'Test purchase failed') }).tinker.purchase(testPkg).catch((e: unknown) => e);
+  assert.ok(failed instanceof errors.TinkerError);
+  assert.equal((failed as errors.TinkerError).code, 'STORE');
+  assert.deepEqual(await makeBridge({ purchase: { type: 'userCancelled' } }).tinker.purchase(testPkg), { type: 'userCancelled' });
+});
+
 test('pay sends a package or a product id and returns every outcome', async () => {
   const outcomes = [{ type: 'success', customerInfo: info }, { type: 'pending', paymentId: 'p1' }, { type: 'cancelled' }, { type: 'failed', status: 'expired' }];
   for (const outcome of outcomes) {

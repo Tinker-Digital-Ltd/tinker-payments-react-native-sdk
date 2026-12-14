@@ -37,6 +37,10 @@ if (await Tinker.isEntitled('pro')) unlock();
 
 `pk_test_` keys use the sandbox API, `pk_live_` keys the live API. `configure` also takes `baseUrl`, `logLevel` and, on iOS, `applePayMerchantId` (`'off' | 'error' | 'debug'`). Call it once at app start, before any other call. Each package carries the store's localised `store_price` and `is_available` (false when the store did not return the product). Pass packages from `getOfferings()` to `purchase` and `pay`; they are found again natively, so no earlier `getOfferings()` call is needed.
 
+### Test store
+
+With a `pk_test_` key, a package the store has no product for is available (`is_available` true, `store_price` is the test price) and `purchase` shows a native "Test purchase" dialog (purchase, fail, cancel). It works in the iOS simulator and Android emulator with no App Store Connect or Play Console setup, and records the purchase on the sandbox only. A failed test purchase rejects as a store error (`BillingUnavailableError` on Android), cancel returns `userCancelled`. A `pk_live_` key never uses it.
+
 `purchase` returns `{ type: 'success', customerInfo } | { type: 'userCancelled' } | { type: 'pending' }`. `pending` means the store needs approval (Ask to Buy, slow payment); the approved purchase arrives through the listener:
 
 ```ts
