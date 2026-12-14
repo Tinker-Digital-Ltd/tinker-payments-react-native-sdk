@@ -71,7 +71,10 @@ export class TinkerNative {
         Promise.resolve()
           .then(() => this.provider!())
           .then(
-            (token) => m.tokenProviderReply(id, token, null),
+            (token) =>
+              typeof token === 'string'
+                ? m.tokenProviderReply(id, token, null)
+                : m.tokenProviderReply(id, null, 'The token provider must return the token as a string'),
             (error) => m.tokenProviderReply(id, null, error instanceof Error ? error.message : String(error))
           );
       });

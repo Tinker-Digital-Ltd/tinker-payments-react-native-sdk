@@ -4,7 +4,10 @@ export {
   LoginRequiredError,
   NativeModuleNotLinkedError,
   NotConfiguredError,
+  NothingToReplaceError,
+  PackageNotFoundError,
   ProductUnavailableError,
+  UnverifiedTransactionError,
   UseStoreBillingError,
   WalletNotSupportedError
 } from './errors';

@@ -18,8 +18,32 @@ export class NotConfiguredError extends TinkerError {
 }
 
 export class ProductUnavailableError extends TinkerError {
-  constructor(message: string, details?: unknown) {
+  productId: string | null;
+
+  constructor(message: string, productId?: string, details?: unknown) {
     super(message, 'PRODUCT_UNAVAILABLE', { details });
+    this.productId = productId ?? null;
+  }
+}
+
+export class NothingToReplaceError extends TinkerError {
+  productId: string | null;
+
+  constructor(message: string, productId?: string) {
+    super(message, 'NOTHING_TO_REPLACE');
+    this.productId = productId ?? null;
+  }
+}
+
+export class PackageNotFoundError extends TinkerError {
+  constructor(message: string) {
+    super(message, 'PACKAGE_NOT_FOUND');
+  }
+}
+
+export class UnverifiedTransactionError extends TinkerError {
+  constructor(message: string) {
+    super(message, 'UNVERIFIED_TRANSACTION');
   }
 }
 
@@ -76,7 +100,13 @@ export function mapNativeError(error: unknown): Error {
     case 'NOT_CONFIGURED':
       return new NotConfiguredError(message);
     case 'PRODUCT_UNAVAILABLE':
-      return new ProductUnavailableError(message, userInfo);
+      return new ProductUnavailableError(message, text(userInfo.productId), userInfo);
+    case 'NOTHING_TO_REPLACE':
+      return new NothingToReplaceError(message, text(userInfo.productId));
+    case 'PACKAGE_NOT_FOUND':
+      return new PackageNotFoundError(message);
+    case 'UNVERIFIED_TRANSACTION':
+      return new UnverifiedTransactionError(message);
     case 'LOGIN_REQUIRED':
       return new LoginRequiredError(message);
     case 'USE_STORE_BILLING':

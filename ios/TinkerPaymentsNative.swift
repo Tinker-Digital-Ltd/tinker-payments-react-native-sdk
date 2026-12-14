@@ -58,7 +58,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
         if let token {
             waiter?.resume(returning: token)
         } else {
-            waiter?.resume(throwing: BridgeError(code: "ERROR", message: error ?? "The token provider failed"))
+            waiter?.resume(throwing: BridgeError(code: "TOKEN_PROVIDER_ERROR", message: error ?? "The token provider failed"))
         }
     }
 
@@ -156,6 +156,9 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
         return try await withCheckedThrowingContinuation { continuation in
             lock.withLock { tokenWaiters[id] = continuation }
             sendEvent(withName: "tinkerTokenRequest", body: ["id": id])
+            DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
+                self.tokenProviderReply(id, token: nil, error: "The token provider did not answer in 30 seconds.")
+            }
         }
     }
 
@@ -163,7 +166,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
         let offering = reference?["offeringIdentifier"] as? String ?? ""
         let identifier = reference?["identifier"] as? String ?? ""
         guard let package = try await Tinker.shared.package(offering: offering, identifier: identifier) else {
-            throw BridgeError(code: "UNKNOWN_PACKAGE", message: "Package \(identifier) was not found in offering \(offering). Pass a package from getOfferings().")
+            throw BridgeError(code: "PACKAGE_NOT_FOUND", message: "Package \(identifier) was not found in offering \(offering). Pass a package from getOfferings().")
         }
         return package
     }
@@ -183,7 +186,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
     }
 
     private static func fail(_ error: Error, _ reject: RCTPromiseRejectBlock) {
-        var code = "ERROR"
+        var code = "TINKER_ERROR"
         var info: [String: Any] = [:]
         switch error {
         case let error as BridgeError:

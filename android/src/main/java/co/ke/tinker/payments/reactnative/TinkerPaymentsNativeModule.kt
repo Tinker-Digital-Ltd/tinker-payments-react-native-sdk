@@ -35,8 +35,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private class BridgeError(val code: String, message: String) : Exception(message)
+
+private const val TOKEN_TIMEOUT_MS = 30_000L
 
 class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -47,6 +50,7 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
     override fun getName() = "TinkerPaymentsNative"
 
     override fun invalidate() {
+        tokenWaiters.values.forEach { it.completeExceptionally(BridgeError("TOKEN_PROVIDER_ERROR", "React Native was reloaded.")) }
         scope.cancel()
         super.invalidate()
     }
@@ -73,8 +77,10 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
         }
     }
 
-    private fun emit(event: String, body: Map<String, Any?>) {
+    private fun emit(event: String, body: Map<String, Any?>): Boolean {
+        if (!context.hasActiveReactInstance()) return false
         context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit(event, Arguments.makeNativeMap(body))
+        return true
     }
 
     @ReactMethod
@@ -98,7 +104,7 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
     @ReactMethod
     fun tokenProviderReply(requestId: String, token: String?, error: String?) {
         val waiter = tokenWaiters[requestId] ?: return
-        if (token != null) waiter.complete(token) else waiter.completeExceptionally(BridgeError("ERROR", error ?: "The token provider failed"))
+        if (token != null) waiter.complete(token) else waiter.completeExceptionally(BridgeError("TOKEN_PROVIDER_ERROR", error ?: "The token provider failed"))
     }
 
     @ReactMethod
@@ -191,8 +197,9 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
         val waiter = CompletableDeferred<String>()
         tokenWaiters[id] = waiter
         try {
-            emit("tinkerTokenRequest", mapOf("id" to id))
-            return waiter.await()
+            if (!emit("tinkerTokenRequest", mapOf("id" to id))) throw BridgeError("TOKEN_PROVIDER_ERROR", "React Native is not running.")
+            return withTimeoutOrNull(TOKEN_TIMEOUT_MS) { waiter.await() }
+                ?: throw BridgeError("TOKEN_PROVIDER_ERROR", "The token provider did not answer in ${TOKEN_TIMEOUT_MS / 1000} seconds.")
         } finally {
             tokenWaiters.remove(id)
         }
@@ -239,14 +246,17 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
                 info.putString("productId", error.productId)
                 "PRODUCT_UNAVAILABLE"
             }
-            is PackageNotFoundError -> "UNKNOWN_PACKAGE"
-            is NothingToReplaceError -> "NOTHING_TO_REPLACE"
+            is PackageNotFoundError -> "PACKAGE_NOT_FOUND"
+            is NothingToReplaceError -> {
+                info.putString("productId", error.productId)
+                "NOTHING_TO_REPLACE"
+            }
             is LoginRequiredError -> "LOGIN_REQUIRED"
             is UseStoreBillingError -> "USE_STORE_BILLING"
             is WalletNotSupportedError -> "WALLET_NOT_SUPPORTED"
             is BridgeError -> error.code
             is IllegalArgumentException -> "INVALID_ARGUMENT"
-            else -> "ERROR"
+            else -> "TINKER_ERROR"
         }
         promise.reject(code, error.message, info)
     }

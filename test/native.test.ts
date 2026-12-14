@@ -7,8 +7,11 @@ import {
   LoginRequiredError,
   NativeModuleNotLinkedError,
   NotConfiguredError,
+  NothingToReplaceError,
+  PackageNotFoundError,
   ProductUnavailableError,
   Tinker,
+  UnverifiedTransactionError,
   UseStoreBillingError,
   WalletNotSupportedError,
   errors,
@@ -154,7 +157,10 @@ test('native errors map to the web SDK and native error classes', async () => {
     [reject('NETWORK', 'Could not reach Tinker'), errors.NetworkError],
     [reject('API', 'Bad', { apiCode: 'X', status: 400 }), errors.ApiError],
     [reject('NOT_CONFIGURED', 'The public key must start with pk_'), NotConfiguredError],
-    [reject('UNKNOWN_PACKAGE', 'Package x was not found in offering y'), errors.TinkerError],
+    [reject('PACKAGE_NOT_FOUND', 'Package x was not found in offering y'), PackageNotFoundError],
+    [reject('NOTHING_TO_REPLACE', 'nothing to replace', { productId: 'old' }), NothingToReplaceError],
+    [reject('UNVERIFIED_TRANSACTION', 'unverified'), UnverifiedTransactionError],
+    [reject('TOKEN_PROVIDER_ERROR', 'provider failed'), errors.TinkerError],
     [reject('PRODUCT_UNAVAILABLE', 'no product', { productId: 'p' }), ProductUnavailableError],
     [reject('LOGIN_REQUIRED', 'log in'), LoginRequiredError],
     [reject('USE_STORE_BILLING', 'use store'), UseStoreBillingError],
@@ -172,6 +178,17 @@ test('native errors map to the web SDK and native error classes', async () => {
     assert.ok(error instanceof errors.TinkerError);
     assert.equal(error.message, failure.reject.message);
   }
+});
+
+test('product ids of unavailable and not-owned products are kept', async () => {
+  for (const [code, expected] of [['PRODUCT_UNAVAILABLE', ProductUnavailableError], ['NOTHING_TO_REPLACE', NothingToReplaceError]] as const) {
+    const { tinker } = makeBridge({ purchase: reject(code, 'no', { productId: 'com.acme.pro' }) });
+    const error = (await tinker.purchase(pkg).catch((e: unknown) => e)) as InstanceType<typeof expected>;
+    assert.ok(error instanceof expected);
+    assert.equal(error.productId, 'com.acme.pro');
+  }
+  const { tinker } = makeBridge({ purchase: reject('PRODUCT_UNAVAILABLE', 'no') });
+  assert.equal(((await tinker.purchase(pkg).catch((e: unknown) => e)) as ProductUnavailableError).productId, null);
 });
 
 test('api errors keep code, status, request id and retry-after', async () => {
@@ -215,6 +232,14 @@ test('token provider failure is reported to native, a second login replaces the 
   assert.equal(listeners.get('tinkerTokenRequest')!.size, 1);
   await tinker.logOut();
   assert.equal(listeners.get('tinkerTokenRequest')!.size, 0);
+});
+
+test('a token provider that returns a non-string is reported as an error, not passed to native', async () => {
+  const { tinker, calls, emit } = makeBridge({ logInWithTokenProvider: info });
+  await tinker.logInWithTokenProvider((async () => ({ status: 200 })) as unknown as () => Promise<string>);
+  emit('tinkerTokenRequest', { id: 'r1' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.filter((c) => c.name === 'tokenProviderReply').map((c) => c.args), [['r1', null, 'The token provider must return the token as a string']]);
 });
 
 test('customer info listener receives updates until unsubscribed', () => {
