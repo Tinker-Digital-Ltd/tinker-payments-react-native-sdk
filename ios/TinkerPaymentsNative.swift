@@ -82,15 +82,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
     }
 
     @objc func getOfferings(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        run(resolve, reject) {
-            var offerings = try Self.json(await Tinker.shared.offerings()) as? [String: Any] ?? [:]
-            offerings["offerings"] = (offerings["offerings"] as? [[String: Any]] ?? []).map { offering in
-                var offering = offering
-                offering["packages"] = (offering["packages"] as? [[String: Any]] ?? []).map { $0.merging(["offering_identifier": offering["identifier"] ?? ""]) { $1 } }
-                return offering
-            }
-            return offerings
-        }
+        run(resolve, reject) { try Self.json(await Tinker.shared.offerings()) }
     }
 
     @objc func setAttributes(_ attributes: NSDictionary, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
