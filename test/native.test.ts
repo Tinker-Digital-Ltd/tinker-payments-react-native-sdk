@@ -15,6 +15,8 @@ import {
   UseStoreBillingError,
   WalletNotSupportedError,
   errors,
+  isFinal,
+  isPaid,
   useCustomerInfo,
   useEntitlement,
   useOfferings,
@@ -22,6 +24,7 @@ import {
   type CustomerInfo,
   type NativePackage,
   type PaymentMethod,
+  type PaymentStatus,
   type PurchaseState
 } from '../src';
 import { NativeSubscriptions, TinkerNative, type NativeBridge, type NativeModuleSpec } from '../src/native/tinker';
@@ -316,6 +319,22 @@ test('api errors for a second sheet keep the code and a zero status', async () =
   const error = (await tinker.presentPaywall().catch((e: unknown) => e)) as errors.ApiError;
   assert.ok(error instanceof errors.ApiError);
   assert.deepEqual([error.errorCode, error.httpStatus], ['PRESENTATION_IN_PROGRESS', 0]);
+});
+
+test('a native presentation failure is the same NO_ACTIVITY error as the bridge guard', async () => {
+  const failures = [reject('NO_ACTIVITY', 'no activity'), reject('API', 'No window', { apiCode: 'PRESENTATION_UNAVAILABLE', status: 0 })];
+  for (const failure of failures) {
+    const { tinker } = makeBridge({ presentPaywall: failure });
+    const error = (await tinker.presentPaywall().catch((e: unknown) => e)) as errors.TinkerError;
+    assert.equal(error.constructor, errors.TinkerError);
+    assert.equal(error.code, 'NO_ACTIVITY');
+  }
+});
+
+test('payment status helpers follow the final native results', () => {
+  assert.deepEqual(['success', 'captured', 'partially_refunded', 'authorised', 'pending'].map((s) => isPaid(s as PaymentStatus)), [true, true, true, false, false]);
+  assert.deepEqual(['authorised', 'pending', 'unknown'].map((s) => isFinal(s as PaymentStatus)), [false, false, false]);
+  assert.deepEqual(['failed', 'refunded', 'reversed'].map((s) => isFinal(s as PaymentStatus)), [true, true, true]);
 });
 
 test('missing native module rejects with a clear error', async () => {

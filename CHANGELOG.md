@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The native `PRESENTATION_UNAVAILABLE` (no window, or a finishing activity) is the same `TinkerError` with code `NO_ACTIVITY` as the bridge's own guard, on both platforms.
+- Documented the final payment statuses: `authorised` and unknown statuses keep waiting (`pending` on timeout), `partially_refunded` is paid.
 - One token-request subscription survives fast refresh; `addCustomerInfoListener` replays the latest value once to a late listener; `setAttributes` rejects non-string values with `INVALID_ARGUMENT` on both platforms.
 - `configure` with other options for the same key re-attaches the token provider; another key, `logIn(token)` and `logOut` drop it.
 - iOS: `logOut` throws before `configure`; `presentPaywall` and `pay` fail with `NO_ACTIVITY` when there is no key window. Native modules no longer keep the old module alive through the token provider.

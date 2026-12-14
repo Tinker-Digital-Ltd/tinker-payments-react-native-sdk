@@ -84,7 +84,8 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 
 export function mapNativeError(error: unknown): Error {
   if (error instanceof TinkerError) return error;
-  const { code, message = 'Native call failed', userInfo = {} } = (error ?? {}) as NativeFailure;
+  const { code: nativeCode, message = 'Native call failed', userInfo = {} } = (error ?? {}) as NativeFailure;
+  const code = nativeCode === 'API' && userInfo.apiCode === 'PRESENTATION_UNAVAILABLE' ? 'NO_ACTIVITY' : nativeCode;
   switch (code) {
     case 'NETWORK':
       return new errors.NetworkError(message, error);
