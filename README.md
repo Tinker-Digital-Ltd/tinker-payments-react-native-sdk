@@ -35,7 +35,7 @@ await Tinker.purchase(offerings.offerings[0].packages[0]);
 if (await Tinker.isEntitled('pro')) unlock();
 ```
 
-`pk_test_` keys use the sandbox API, `pk_live_` keys the live API. `configure` also takes `baseUrl` and `logLevel` (`'off' | 'error' | 'debug'`). Call it once at app start, before any other call. Each package carries the store's localised `store_price` and `is_available` (false when the store did not return the product). Pass packages from `getOfferings()` to `purchase` and `pay`.
+`pk_test_` keys use the sandbox API, `pk_live_` keys the live API. `configure` also takes `baseUrl` and `logLevel` (`'off' | 'error' | 'debug'`). Call it once at app start, before any other call. Each package carries the store's localised `store_price` and `is_available` (false when the store did not return the product). Pass packages from `getOfferings()` to `purchase` and `pay`; they are found again natively, so no earlier `getOfferings()` call is needed.
 
 `purchase` returns `{ type: 'success', customerInfo } | { type: 'userCancelled' } | { type: 'pending' }`. `pending` means the store needs approval (Ask to Buy, slow payment); the approved purchase arrives through the listener:
 
@@ -69,7 +69,7 @@ Call `logIn` again at each app start; the token provider is not persisted.
 Digital goods in the app are sold with `purchase`, as the App Store and Google Play require. Tinker Pay is for what the stores allow outside their billing and needs a signed-in customer. A `USE_STORE_BILLING` error means the merchant keeps that product on store billing.
 
 ```ts
-const methods = await Tinker.getPaymentMethods({ currency: 'KES', country: 'KE' }); // currency is required on Android
+const methods = await Tinker.getPaymentMethods({ currency: 'KES', country: 'KE' });
 const outcome = await Tinker.pay({ package: pkg, method: methods[0], details: { phone: '2547...' } }); // or { productId }
 await Tinker.cancelSubscription(subscriptionId);   // Tinker-billed subscriptions
 await Tinker.showManageSubscriptions();            // store-billed subscriptions

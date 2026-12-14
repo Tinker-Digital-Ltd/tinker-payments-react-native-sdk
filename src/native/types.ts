@@ -1,4 +1,4 @@
-import type { CustomerInfo, CustomerOfferings, PaymentDetails, PaymentMethod, Product } from 'tinker-payments-web-sdk';
+import type { CustomerInfo, CustomerOfferings, PaymentDetails, PaymentMethod } from 'tinker-payments-web-sdk';
 
 export type LogLevel = 'off' | 'error' | 'debug';
 
@@ -8,14 +8,9 @@ export interface ConfigureOptions {
   logLevel?: LogLevel;
 }
 
-type OptionalProductFields = 'access_period' | 'product_type' | 'digital' | 'created_at';
-
-export type NativeProduct = Omit<Product, OptionalProductFields> & Partial<Pick<Product, OptionalProductFields>>;
-
 type WebPackage = CustomerOfferings['offerings'][number]['packages'][number];
 
-export interface NativePackage extends Omit<WebPackage, 'product'> {
-  product: NativeProduct;
+export interface NativePackage extends WebPackage {
   offering_identifier: string;
   store_price: string | null;
   is_available: boolean;

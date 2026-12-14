@@ -134,7 +134,8 @@ test('native errors map to the web SDK and native error classes', async () => {
   const cases: [ReturnType<typeof reject>, new (...args: never[]) => Error][] = [
     [reject('NETWORK', 'Could not reach Tinker'), errors.NetworkError],
     [reject('API', 'Bad', { apiCode: 'X', status: 400 }), errors.ApiError],
-    [reject('NOT_CONFIGURED', 'configure first'), NotConfiguredError],
+    [reject('NOT_CONFIGURED', 'The public key must start with pk_'), NotConfiguredError],
+    [reject('UNKNOWN_PACKAGE', 'Package x was not found in offering y'), errors.TinkerError],
     [reject('PRODUCT_UNAVAILABLE', 'no product', { productId: 'p' }), ProductUnavailableError],
     [reject('LOGIN_REQUIRED', 'log in'), LoginRequiredError],
     [reject('USE_STORE_BILLING', 'use store'), UseStoreBillingError],
