@@ -17,10 +17,10 @@ It does not run in Expo Go. Use a development build (`npx expo prebuild` then `n
 
 ### Native SDK dependency
 
-The module depends on the Tinker native SDKs: pod `TinkerPayments ~> 0.2` and `ke.co.tinker:payments-android:0.2.2`. They are not on a public registry yet, so they must be published first, or added by local path:
+The module uses the Tinker native SDKs:
 
-- iOS: in the app's `Podfile`, `pod 'TinkerPayments', :path => '/path/to/tinker-payments-ios-sdk'`.
-- Android: run `./gradlew :payments-android:publishToMavenLocal` in the SDK and add `allprojects { repositories { mavenLocal() } }` to the app's `android/build.gradle`.
+- Android: `ke.co.tinker:payments-android:0.2.4` comes from Maven Central; nothing to add.
+- iOS: the `TinkerPayments` pod is not on CocoaPods trunk, so add `pod 'TinkerPayments', :git => 'https://github.com/Tinker-Digital-Ltd/tinker-payments-ios-sdk.git', :tag => '0.2.0'` to the app target in your `Podfile`.
 
 Add the In-App Purchase capability to the iOS target.
 
@@ -160,7 +160,7 @@ Web purchases can also be started from your backend with the server SDK's paymen
 
 ## Local development
 
-Until the web SDK is published, link it: `npm install --no-save ../tinker-payments-web-sdk`.
+To work against a local web SDK: `npm install --no-save ../tinker-payments-web-sdk`.
 
 ## License
 

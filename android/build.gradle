@@ -21,5 +21,5 @@ android {
 
 dependencies {
   implementation 'com.facebook.react:react-android'
-  implementation 'ke.co.tinker:payments-android:0.2.2'
+  implementation 'ke.co.tinker:payments-android:0.2.4'
 }
