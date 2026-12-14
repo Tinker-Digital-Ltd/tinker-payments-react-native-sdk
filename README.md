@@ -161,3 +161,7 @@ Web purchases can also be started from your backend with the server SDK's paymen
 ## Local development
 
 Until the web SDK is published, link it: `npm install --no-save ../tinker-payments-web-sdk`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

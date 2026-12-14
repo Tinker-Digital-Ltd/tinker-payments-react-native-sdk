@@ -14,12 +14,14 @@
     "type": "git",
     "url": "git+https://github.com/Tinker-Digital-Ltd/tinker-payments-react-native-sdk.git"
   },
+  "license": "MIT",
   "files": [
     "dist",
     "android",
     "ios",
     "TinkerPaymentsNative.podspec",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
