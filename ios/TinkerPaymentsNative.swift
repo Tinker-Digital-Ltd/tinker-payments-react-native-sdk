@@ -160,7 +160,11 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
     @objc func presentPaywall(_ offering: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         run(resolve, reject) {
             try await Self.requireWindow()
-            return try Self.json(await Tinker.shared.presentPaywall(offering: offering))
+            switch try await Tinker.shared.presentPaywall(offering: offering) {
+            case .purchased(let info): return ["type": "purchased", "customerInfo": try Self.json(info)] as [String: Any]
+            case .restored(let info): return ["type": "restored", "customerInfo": try Self.json(info)]
+            case .dismissed: return ["type": "dismissed"]
+            }
         }
     }
 

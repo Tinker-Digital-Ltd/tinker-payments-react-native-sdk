@@ -90,7 +90,7 @@ await Tinker.showManageSubscriptions();            // store-billed subscriptions
 
 ## Errors
 
-Native errors are mapped to the web SDK classes where they mean the same: `errors.NetworkError` and `errors.ApiError` (`errorCode`, `httpStatus`, `requestId`, `retryAfter`). A store failure (Google Play Billing, StoreKit, the test store) is a `BillingUnavailableError` on both platforms (`responseCode` is Play's code, null on iOS). Native-only, all extending `errors.TinkerError`: `NotConfiguredError`, `ProductUnavailableError` and `NothingToReplaceError` (`productId`), `PackageNotFoundError`, `UnverifiedTransactionError` (iOS), `LoginRequiredError`, `UseStoreBillingError`, `WalletNotSupportedError`, `BillingUnavailableError`, and `NativeModuleNotLinkedError` (module missing, for example in Expo Go). Messages come from the native SDKs and say what to check. Other native failures (`NO_ACTIVITY`: nothing to present from, meaning no foreground or a finishing activity on Android, no key window on iOS, test dialog included; the native `PRESENTATION_UNAVAILABLE` is mapped to it; `TOKEN_PROVIDER_ERROR`; `INVALID_ARGUMENT`, also for a `setAttributes` value that is not a string or null; `TINKER_ERROR`) are a `TinkerError` with that `code`. A second sheet (payment page, paywall, Apple Pay, test dialog) while one is showing is an `ApiError` (`httpStatus` 0) with `errorCode` `PRESENTATION_IN_PROGRESS`.
+Native errors are mapped to the web SDK classes where they mean the same: `errors.NetworkError` and `errors.ApiError` (`errorCode`, `httpStatus`, `requestId`, `retryAfter`). A store failure (Google Play Billing, StoreKit, the test store) is a `BillingUnavailableError` on both platforms (`responseCode` is Play's code, null on iOS). Native-only, all extending `errors.TinkerError`: `NotConfiguredError`, `ProductUnavailableError` and `NothingToReplaceError` (`productId`), `OfferingUnavailableError` (`presentPaywall` with a missing or empty offering, or one with nothing to buy), `PackageNotFoundError`, `UnverifiedTransactionError` (iOS), `LoginRequiredError`, `UseStoreBillingError`, `WalletNotSupportedError`, `BillingUnavailableError`, and `NativeModuleNotLinkedError` (module missing, for example in Expo Go). Messages come from the native SDKs and say what to check. Other native failures (`NO_ACTIVITY`: nothing to present from, meaning no foreground or a finishing activity on Android, no key window on iOS, test dialog included; the native `PRESENTATION_UNAVAILABLE` is mapped to it; `TOKEN_PROVIDER_ERROR`; `INVALID_ARGUMENT`, also for a `setAttributes` value that is not a string or null; `TINKER_ERROR`) are a `TinkerError` with that `code`. A second sheet (payment page, paywall, Apple Pay, test dialog) while one is showing is an `ApiError` (`httpStatus` 0) with `errorCode` `PRESENTATION_IN_PROGRESS`.
 
 ## Web client
 
@@ -131,7 +131,20 @@ function Paywall() {
 }
 ```
 
-## Hosted paywall
+## Paywall
+
+On the native `Tinker`, `presentPaywall` shows a native paywall in the app and buys through the App Store or Google Play, like `purchase`. It needs no `logIn`, and on Android a foreground activity.
+
+```ts
+const result = await Tinker.presentPaywall('default'); // omit the offering for the current one
+// { type: 'purchased' | 'restored', customerInfo } or { type: 'dismissed' }
+```
+
+`purchased` is a store purchase, `restored` a restore that found access the offering grants. A missing or empty offering, or one with nothing to buy, throws `OfferingUnavailableError`.
+
+### Web paywall URL
+
+`paywallUrl` is for web checkouts, where the merchant's site handles the return. In an app, use `Tinker.presentPaywall`, which buys through the store.
 
 ```ts
 import { Linking } from 'react-native';
@@ -140,8 +153,6 @@ await Linking.openURL(await tinker.paywallUrl({ returnUrl: 'myapp://after-purcha
 ```
 
 The URL carries `pk`, the current customer token, `return_url` and the optional `offering` (omit it for the current offering), all URL-encoded. The hosted page only accepts a `https` return URL (or `http://localhost`), so use a universal link or an https page that opens your app. The customer comes back with `package`, `offering`, `product_id` and `billing_period` appended. Pass `paywallBaseUrl` to the client to override the site origin (default `https://tinkerpayments.com`, path `/paywall`).
-
-On the native `Tinker`, `await Tinker.presentPaywall('default')` opens the hosted paywall in an in-app browser (Custom Tab on Android) and returns the refreshed customer info when the customer closes it; omit the offering for the current one. It needs `logIn` (`LoginRequiredError` otherwise) and, on Android, a foreground activity. Android returns to Tinker's own return page.
 
 ## Backend-started purchases
 

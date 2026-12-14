@@ -5,6 +5,7 @@ export {
   NativeModuleNotLinkedError,
   NotConfiguredError,
   NothingToReplaceError,
+  OfferingUnavailableError,
   PackageNotFoundError,
   ProductUnavailableError,
   UnverifiedTransactionError,

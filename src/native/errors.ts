@@ -47,6 +47,12 @@ export class UnverifiedTransactionError extends TinkerError {
   }
 }
 
+export class OfferingUnavailableError extends TinkerError {
+  constructor(message: string) {
+    super(message, 'OFFERING_UNAVAILABLE');
+  }
+}
+
 export class LoginRequiredError extends TinkerError {
   constructor(message: string) {
     super(message, 'LOGIN_REQUIRED');
@@ -86,6 +92,7 @@ export function mapNativeError(error: unknown): Error {
   if (error instanceof TinkerError) return error;
   const { code: nativeCode, message = 'Native call failed', userInfo = {} } = (error ?? {}) as NativeFailure;
   const code = nativeCode === 'API' && userInfo.apiCode === 'PRESENTATION_UNAVAILABLE' ? 'NO_ACTIVITY' : nativeCode;
+  if (code === 'API' && userInfo.apiCode === 'OFFERING_UNAVAILABLE') return new OfferingUnavailableError(message);
   switch (code) {
     case 'NETWORK':
       return new errors.NetworkError(message, error);

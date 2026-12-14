@@ -12,6 +12,7 @@ export default function App() {
   const { data: pro, refresh } = useEntitlement(Tinker, 'pro');
   const { purchase, restore, loading, error, result } = usePurchase();
   const [active, setActive] = useState<string[]>([]);
+  const [paywall, setPaywall] = useState('');
   const pkg = offerings?.offerings[0]?.packages[0];
 
   useEffect(
@@ -23,6 +24,18 @@ export default function App() {
     <SafeAreaView style={{ paddingTop: StatusBar.currentHeight }}>
       {pkg && <Button disabled={loading || !pkg.is_available} title={`Buy ${pkg.store_price ?? pkg.identifier}`} onPress={() => purchase(pkg).then(refresh)} />}
       <Button disabled={loading} title="Restore" onPress={() => restore().then(refresh)} />
+      <Button
+        title="Show paywall"
+        onPress={() =>
+          Tinker.presentPaywall()
+            .then((r) => {
+              setPaywall(r.type);
+              refresh();
+            })
+            .catch((e: Error) => setPaywall(e.message))
+        }
+      />
+      <Text>Paywall: {paywall || '-'}</Text>
       <Text>{pro?.is_active ? 'Pro' : 'Free'} {result?.type} {error?.message}</Text>
       <Text>Active: {active.join(', ') || '-'}</Text>
     </SafeAreaView>

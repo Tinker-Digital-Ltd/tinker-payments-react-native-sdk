@@ -12,6 +12,7 @@ import co.ke.tinker.payments.android.PackageNotFoundError
 import co.ke.tinker.payments.android.PaymentField
 import co.ke.tinker.payments.android.PaymentMethod
 import co.ke.tinker.payments.android.PaymentResult
+import co.ke.tinker.payments.android.PaywallResult
 import co.ke.tinker.payments.android.ProductUnavailableError
 import co.ke.tinker.payments.android.PurchaseResult
 import co.ke.tinker.payments.android.ReplacementMode
@@ -200,7 +201,13 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun presentPaywall(offering: String?, promise: Promise) = respond(promise) { Tinker.presentPaywall(activity(), offering).toJson() }
+    fun presentPaywall(offering: String?, promise: Promise) = respond(promise) {
+        when (val result = Tinker.presentPaywall(activity(), offering)) {
+            is PaywallResult.Purchased -> mapOf("type" to "purchased", "customerInfo" to result.customerInfo.toJson())
+            is PaywallResult.Restored -> mapOf("type" to "restored", "customerInfo" to result.customerInfo.toJson())
+            PaywallResult.Dismissed -> mapOf("type" to "dismissed")
+        }
+    }
 
     private suspend fun requestToken(): String {
         val id = UUID.randomUUID().toString()

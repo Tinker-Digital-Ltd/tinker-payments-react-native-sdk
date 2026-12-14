@@ -1,7 +1,7 @@
 import { errors } from 'tinker-payments-web-sdk';
 import type { CustomerAttributes, CustomerInfo, EntitlementStatus, PaymentMethod, PaymentMethodsOptions } from 'tinker-payments-web-sdk';
 import { NativeModuleNotLinkedError, mapNativeError } from './errors';
-import type { ConfigureOptions, NativeOfferings, NativePackage, NativePayOptions, PayResult, PurchaseOptions, PurchaseResult } from './types';
+import type { ConfigureOptions, NativeOfferings, NativePackage, NativePayOptions, PayResult, PaywallResult, PurchaseOptions, PurchaseResult } from './types';
 
 interface PackageRef {
   offeringIdentifier: string;
@@ -30,7 +30,7 @@ export interface NativeModuleSpec {
   pay(target: PayTarget, method: PaymentMethod, details: NonNullable<NativePayOptions['details']>): Promise<PayResult>;
   cancelSubscription(id: string): Promise<CustomerInfo>;
   showManageSubscriptions(pkg: PackageRef | null): Promise<void>;
-  presentPaywall(offering: string | null): Promise<CustomerInfo>;
+  presentPaywall(offering: string | null): Promise<PaywallResult>;
 }
 
 export interface NativeBridge {
@@ -195,7 +195,7 @@ export class TinkerNative {
     return this.call((m) => m.showManageSubscriptions(pkg ? ref(pkg) : null));
   }
 
-  presentPaywall(offering?: string): Promise<CustomerInfo> {
+  presentPaywall(offering?: string): Promise<PaywallResult> {
     return this.call((m) => m.presentPaywall(offering ?? null));
   }
 }

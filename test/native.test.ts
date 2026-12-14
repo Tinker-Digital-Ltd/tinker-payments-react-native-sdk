@@ -8,6 +8,7 @@ import {
   NativeModuleNotLinkedError,
   NotConfiguredError,
   NothingToReplaceError,
+  OfferingUnavailableError,
   PackageNotFoundError,
   ProductUnavailableError,
   Tinker,
@@ -142,11 +143,13 @@ test('pay sends a package or a product id and returns every outcome', async () =
   }
 });
 
-test('presentPaywall passes an optional offering and returns customer info', async () => {
-  const { tinker, calls } = makeBridge({ presentPaywall: info });
-  assert.equal(await tinker.presentPaywall(), info);
-  await tinker.presentPaywall('pro');
-  assert.deepEqual(calls.map((c) => c.args), [[null], ['pro']]);
+test('presentPaywall passes an optional offering and returns what happened', async () => {
+  const results = [{ type: 'purchased', customerInfo: info }, { type: 'restored', customerInfo: info }, { type: 'dismissed' }];
+  const { tinker, calls } = makeBridge({ presentPaywall: () => results.shift() });
+  assert.deepEqual(await tinker.presentPaywall(), { type: 'purchased', customerInfo: info });
+  assert.deepEqual(await tinker.presentPaywall('pro'), { type: 'restored', customerInfo: info });
+  assert.deepEqual(await tinker.presentPaywall(), { type: 'dismissed' });
+  assert.deepEqual(calls.map((c) => c.args), [[null], ['pro'], [null]]);
 });
 
 test('showManageSubscriptions passes an optional package', async () => {
@@ -166,6 +169,7 @@ test('native errors map to the web SDK and native error classes', async () => {
     [reject('UNVERIFIED_TRANSACTION', 'unverified'), UnverifiedTransactionError],
     [reject('TOKEN_PROVIDER_ERROR', 'provider failed'), errors.TinkerError],
     [reject('PRODUCT_UNAVAILABLE', 'no product', { productId: 'p' }), ProductUnavailableError],
+    [reject('API', 'No offering', { apiCode: 'OFFERING_UNAVAILABLE', status: 0 }), OfferingUnavailableError],
     [reject('LOGIN_REQUIRED', 'log in'), LoginRequiredError],
     [reject('USE_STORE_BILLING', 'use store'), UseStoreBillingError],
     [reject('WALLET_NOT_SUPPORTED', 'no wallet'), WalletNotSupportedError],

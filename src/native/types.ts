@@ -34,6 +34,8 @@ export interface PurchaseOptions {
 
 export type PurchaseResult = { type: 'success'; customerInfo: CustomerInfo } | { type: 'userCancelled' } | { type: 'pending' };
 
+export type PaywallResult = { type: 'purchased' | 'restored'; customerInfo: CustomerInfo } | { type: 'dismissed' };
+
 export type NativePayOptions = {
   method: PaymentMethod;
   details?: PaymentDetails;
