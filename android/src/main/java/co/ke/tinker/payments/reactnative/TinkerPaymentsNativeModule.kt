@@ -24,7 +24,9 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.ReadableType
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import java.lang.ref.WeakReference
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -99,7 +101,10 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
     fun logIn(customerToken: String, promise: Promise) = respond(promise) { Tinker.logIn(customerToken).toJson() }
 
     @ReactMethod
-    fun logInWithTokenProvider(promise: Promise) = respond(promise) { Tinker.logIn { requestToken() }.toJson() }
+    fun logInWithTokenProvider(promise: Promise) = respond(promise) {
+        val module = WeakReference(this@TinkerPaymentsNativeModule)
+        Tinker.logIn { (module.get() ?: throw BridgeError("TOKEN_PROVIDER_ERROR", "React Native was reloaded.")).requestToken() }.toJson()
+    }
 
     @ReactMethod
     fun tokenProviderReply(requestId: String, token: String?, error: String?) {
@@ -127,7 +132,12 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun setAttributes(attributes: ReadableMap, promise: Promise) = respond(promise) {
-        val values = attributes.keySetIterator().let { keys -> generateSequence { if (keys.hasNextKey()) keys.nextKey() else null }.associateWith { attributes.text(it) } }
+        val values = attributes.keySetIterator().let { keys ->
+            generateSequence { if (keys.hasNextKey()) keys.nextKey() else null }.associateWith {
+                require(attributes.getType(it) == ReadableType.String || attributes.isNull(it)) { "Attribute '$it' must be a string or null (null deletes it)" }
+                attributes.text(it)
+            }
+        }
         Tinker.setAttributes(values).toJson()
     }
 

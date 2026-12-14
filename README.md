@@ -66,7 +66,7 @@ await Tinker.setAttributes({ email: 'a@b.c', old: null });          // needs log
 await Tinker.logOut();
 ```
 
-Call `logIn` again at each app start; the token provider is not persisted.
+Call `logIn` again at each app start; the token provider is not persisted. `configure` with the same options does nothing. With other options for the same key (base URL, log level, merchant ID) the native SDK is rebuilt and the last provider is attached again; with another key the customer is a new one and the provider is dropped. `logIn(token)` and `logOut` also drop it. `addCustomerInfoListener` also gives a late listener the latest value once. `retryAfter` is whole seconds, rounded up.
 
 ## Purchases vs Tinker Pay
 
@@ -90,7 +90,7 @@ await Tinker.showManageSubscriptions();            // store-billed subscriptions
 
 ## Errors
 
-Native errors are mapped to the web SDK classes where they mean the same: `errors.NetworkError` and `errors.ApiError` (`errorCode`, `httpStatus`, `requestId`, `retryAfter`). A store failure (Google Play Billing, StoreKit, the test store) is a `BillingUnavailableError` on both platforms (`responseCode` is Play's code, null on iOS). Native-only, all extending `errors.TinkerError`: `NotConfiguredError`, `ProductUnavailableError` and `NothingToReplaceError` (`productId`), `PackageNotFoundError`, `UnverifiedTransactionError` (iOS), `LoginRequiredError`, `UseStoreBillingError`, `WalletNotSupportedError`, `BillingUnavailableError`, and `NativeModuleNotLinkedError` (module missing, for example in Expo Go). Messages come from the native SDKs and say what to check. Other native failures (`NO_ACTIVITY`, `TOKEN_PROVIDER_ERROR`, `INVALID_ARGUMENT`, `TINKER_ERROR`) are a `TinkerError` with that `code`. A second sheet (payment page, paywall, Apple Pay) while one is showing on iOS is an `ApiError` with `errorCode` `PRESENTATION_IN_PROGRESS`.
+Native errors are mapped to the web SDK classes where they mean the same: `errors.NetworkError` and `errors.ApiError` (`errorCode`, `httpStatus`, `requestId`, `retryAfter`). A store failure (Google Play Billing, StoreKit, the test store) is a `BillingUnavailableError` on both platforms (`responseCode` is Play's code, null on iOS). Native-only, all extending `errors.TinkerError`: `NotConfiguredError`, `ProductUnavailableError` and `NothingToReplaceError` (`productId`), `PackageNotFoundError`, `UnverifiedTransactionError` (iOS), `LoginRequiredError`, `UseStoreBillingError`, `WalletNotSupportedError`, `BillingUnavailableError`, and `NativeModuleNotLinkedError` (module missing, for example in Expo Go). Messages come from the native SDKs and say what to check. Other native failures (`NO_ACTIVITY`: no foreground activity on Android, no key window on iOS; `TOKEN_PROVIDER_ERROR`; `INVALID_ARGUMENT`, also for a `setAttributes` value that is not a string or null; `TINKER_ERROR`) are a `TinkerError` with that `code`. A second sheet (payment page, paywall, Apple Pay, test dialog) while one is showing is an `ApiError` (`httpStatus` 0) with `errorCode` `PRESENTATION_IN_PROGRESS`.
 
 ## Web client
 

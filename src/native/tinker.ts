@@ -1,3 +1,4 @@
+import { errors } from 'tinker-payments-web-sdk';
 import type { CustomerAttributes, CustomerInfo, EntitlementStatus, PaymentMethod, PaymentMethodsOptions } from 'tinker-payments-web-sdk';
 import { NativeModuleNotLinkedError, mapNativeError } from './errors';
 import type { ConfigureOptions, NativeOfferings, NativePackage, NativePayOptions, PayResult, PurchaseOptions, PurchaseResult } from './types';
@@ -42,11 +43,29 @@ export const EVENT_TOKEN_REQUEST = 'tinkerTokenRequest';
 
 const ref = (pkg: NativePackage): PackageRef => ({ offeringIdentifier: pkg.offering_identifier, identifier: pkg.identifier });
 
-export class TinkerNative {
-  private provider: (() => Promise<string>) | null = null;
-  private tokenSubscription: (() => void) | null = null;
+type Options = [string, string | null, string | null, string | null];
 
-  constructor(private readonly load: () => NativeBridge) {}
+export class NativeSubscriptions {
+  latest: CustomerInfo | null = null;
+  listeners = new Set<(info: CustomerInfo) => void>();
+  info: (() => void) | null = null;
+  token: (() => void) | null = null;
+  provider: (() => Promise<string>) | null = null;
+  options: Options | null = null;
+}
+
+const SHARED = Symbol.for('tinker.payments.native');
+
+function sharedSubscriptions(): NativeSubscriptions {
+  const holder = globalThis as { [SHARED]?: NativeSubscriptions };
+  return (holder[SHARED] ??= new NativeSubscriptions());
+}
+
+export class TinkerNative {
+  constructor(
+    private readonly load: () => NativeBridge,
+    private readonly shared: NativeSubscriptions = sharedSubscriptions()
+  ) {}
 
   private async call<T>(run: (module: NativeModuleSpec) => Promise<T>): Promise<T> {
     try {
@@ -56,20 +75,49 @@ export class TinkerNative {
     }
   }
 
-  configure({ publicKey, baseUrl, logLevel, applePayMerchantId }: ConfigureOptions): Promise<void> {
-    return this.call((m) => m.configure(publicKey, baseUrl ?? null, logLevel ?? null, applePayMerchantId ?? null));
+  private dropProvider(): void {
+    this.shared.token?.();
+    this.shared.token = null;
+    this.shared.provider = null;
   }
 
-  logIn(customerToken: string): Promise<CustomerInfo> {
-    return this.call((m) => m.logIn(customerToken));
+  private ensureInfoSubscription(): void {
+    const { shared } = this;
+    shared.info ??= this.load().addListener(EVENT_CUSTOMER_INFO, (info: CustomerInfo) => {
+      shared.latest = info;
+      shared.listeners.forEach((listener) => listener(info));
+    });
+  }
+
+  async configure({ publicKey, baseUrl, logLevel, applePayMerchantId }: ConfigureOptions): Promise<void> {
+    const next: Options = [publicKey, baseUrl ?? null, logLevel ?? null, applePayMerchantId ?? null];
+    await this.call((m) => m.configure(...next));
+    const previous = this.shared.options;
+    this.shared.options = next;
+    if (!previous || previous.every((value, index) => value === next[index])) return;
+    if (previous[0] !== publicKey) {
+      this.shared.latest = null;
+      this.dropProvider();
+    } else if (this.shared.provider) {
+      await this.call((m) => m.logInWithTokenProvider()).catch(() => undefined);
+    }
+  }
+
+  async logIn(customerToken: string): Promise<CustomerInfo> {
+    const info = await this.call((m) => m.logIn(customerToken));
+    this.dropProvider();
+    return info;
   }
 
   logInWithTokenProvider(provider: () => Promise<string>): Promise<CustomerInfo> {
     return this.call((m) => {
-      this.provider = provider;
-      this.tokenSubscription ??= this.load().addListener(EVENT_TOKEN_REQUEST, ({ id }: { id: string }) => {
+      const { shared } = this;
+      shared.provider = provider;
+      this.ensureInfoSubscription();
+      shared.token?.();
+      shared.token = this.load().addListener(EVENT_TOKEN_REQUEST, ({ id }: { id: string }) => {
         Promise.resolve()
-          .then(() => this.provider!())
+          .then(() => shared.provider!())
           .then(
             (token) =>
               typeof token === 'string'
@@ -84,9 +132,8 @@ export class TinkerNative {
 
   async logOut(): Promise<void> {
     await this.call((m) => m.logOut());
-    this.tokenSubscription?.();
-    this.tokenSubscription = null;
-    this.provider = null;
+    this.shared.latest = null;
+    this.dropProvider();
   }
 
   getCustomerInfo(): Promise<CustomerInfo> {
@@ -106,6 +153,10 @@ export class TinkerNative {
   }
 
   setAttributes(attributes: CustomerAttributes): Promise<CustomerInfo> {
+    const invalid = Object.entries(attributes).find(([, value]) => value !== null && typeof value !== 'string');
+    if (invalid) {
+      return Promise.reject(new errors.TinkerError(`Attribute '${invalid[0]}' must be a string or null (null deletes it)`, 'INVALID_ARGUMENT'));
+    }
     return this.call((m) => m.setAttributes(attributes));
   }
 
@@ -118,7 +169,13 @@ export class TinkerNative {
   }
 
   addCustomerInfoListener(listener: (info: CustomerInfo) => void): () => void {
-    return this.load().addListener(EVENT_CUSTOMER_INFO, listener);
+    this.ensureInfoSubscription();
+    const { shared } = this;
+    shared.listeners.add(listener);
+    if (shared.latest) listener(shared.latest);
+    return () => {
+      shared.listeners.delete(listener);
+    };
   }
 
   getPaymentMethods({ currency, country }: PaymentMethodsOptions = {}): Promise<PaymentMethod[]> {

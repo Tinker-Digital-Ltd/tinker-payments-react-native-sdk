@@ -24,7 +24,7 @@ import {
   type PaymentMethod,
   type PurchaseState
 } from '../src';
-import { TinkerNative, type NativeBridge, type NativeModuleSpec } from '../src/native/tinker';
+import { NativeSubscriptions, TinkerNative, type NativeBridge, type NativeModuleSpec } from '../src/native/tinker';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -55,7 +55,8 @@ function makeBridge(overrides: Partial<Record<keyof NativeModuleSpec, unknown>> 
     }
   };
   const emit = (event: string, payload: unknown) => listeners.get(event)?.forEach((l) => l(payload));
-  return { tinker: new TinkerNative(() => bridge), calls, emit, listeners };
+  const shared = new NativeSubscriptions();
+  return { tinker: new TinkerNative(() => bridge, shared), calls, emit, listeners, bridge, shared };
 }
 
 const reject = (code: string, message: string, userInfo?: object) => ({ reject: { code, message, userInfo } });
@@ -250,6 +251,71 @@ test('customer info listener receives updates until unsubscribed', () => {
   unsubscribe();
   emit('tinkerCustomerInfo', info);
   assert.deepEqual(seen, [info]);
+});
+
+test('a late listener gets the latest customer info once, and every listener gets later updates once', () => {
+  const { tinker, emit } = makeBridge();
+  const first: CustomerInfo[] = [];
+  const late: CustomerInfo[] = [];
+  tinker.addCustomerInfoListener((i) => first.push(i));
+  emit('tinkerCustomerInfo', info);
+  tinker.addCustomerInfoListener((i) => late.push(i));
+  const next = { external_customer_id: 'c2' } as CustomerInfo;
+  emit('tinkerCustomerInfo', next);
+  assert.deepEqual(first, [info, next]);
+  assert.deepEqual(late, [info, next]);
+});
+
+test('a token request after a refresh is answered once, by the newest provider', async () => {
+  const { tinker, bridge, shared, calls, emit } = makeBridge({ logInWithTokenProvider: info });
+  await tinker.logInWithTokenProvider(async () => 'stale');
+  const refreshed = new TinkerNative(() => bridge, shared);
+  await refreshed.logInWithTokenProvider(async () => 'fresh');
+  emit('tinkerTokenRequest', { id: 'r1' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.filter((c) => c.name === 'tokenProviderReply').map((c) => c.args), [['r1', 'fresh', null]]);
+});
+
+test('setAttributes rejects values that are not strings or null before reaching native', async () => {
+  const { tinker, calls } = makeBridge();
+  const error = await tinker.setAttributes({ age: 5 } as never).catch((e: unknown) => e);
+  assert.ok(error instanceof errors.TinkerError);
+  assert.equal((error as errors.TinkerError).code, 'INVALID_ARGUMENT');
+  assert.match((error as Error).message, /age/);
+  assert.equal(calls.length, 0);
+});
+
+test('changed options re-attach the token provider, a changed key drops it', async () => {
+  const { tinker, calls } = makeBridge({ logInWithTokenProvider: info });
+  await tinker.configure({ publicKey: 'pk_test_x' });
+  await tinker.logInWithTokenProvider(async () => 't');
+  calls.length = 0;
+  await tinker.configure({ publicKey: 'pk_test_x' });
+  assert.deepEqual(calls.map((c) => c.name), ['configure']);
+  calls.length = 0;
+  await tinker.configure({ publicKey: 'pk_test_x', baseUrl: 'http://localhost:8080' });
+  assert.deepEqual(calls.map((c) => c.name), ['configure', 'logInWithTokenProvider']);
+  calls.length = 0;
+  await tinker.configure({ publicKey: 'pk_test_y', baseUrl: 'http://localhost:8080' });
+  await tinker.configure({ publicKey: 'pk_test_y' });
+  assert.deepEqual(calls.map((c) => c.name), ['configure', 'configure']);
+});
+
+test('a plain logIn drops the provider so a rebuild does not bring it back', async () => {
+  const { tinker, calls } = makeBridge({ logInWithTokenProvider: info });
+  await tinker.configure({ publicKey: 'pk_test_x' });
+  await tinker.logInWithTokenProvider(async () => 't');
+  await tinker.logIn('tok');
+  calls.length = 0;
+  await tinker.configure({ publicKey: 'pk_test_x', logLevel: 'debug' });
+  assert.deepEqual(calls.map((c) => c.name), ['configure']);
+});
+
+test('api errors for a second sheet keep the code and a zero status', async () => {
+  const { tinker } = makeBridge({ presentPaywall: reject('API', 'Another Tinker sheet is already showing.', { apiCode: 'PRESENTATION_IN_PROGRESS', status: 0 }) });
+  const error = (await tinker.presentPaywall().catch((e: unknown) => e)) as errors.ApiError;
+  assert.ok(error instanceof errors.ApiError);
+  assert.deepEqual([error.errorCode, error.httpStatus], ['PRESENTATION_IN_PROGRESS', 0]);
 });
 
 test('missing native module rejects with a clear error', async () => {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- One token-request subscription survives fast refresh; `addCustomerInfoListener` replays the latest value once to a late listener; `setAttributes` rejects non-string values with `INVALID_ARGUMENT` on both platforms.
+- `configure` with other options for the same key re-attaches the token provider; another key, `logIn(token)` and `logOut` drop it.
+- iOS: `logOut` throws before `configure`; `presentPaywall` and `pay` fail with `NO_ACTIVITY` when there is no key window. Native modules no longer keep the old module alive through the token provider.
 - New errors `NothingToReplaceError`, `PackageNotFoundError` and `UnverifiedTransactionError`; `ProductUnavailableError.productId`. Native codes now match the Flutter plugin: `PACKAGE_NOT_FOUND` (was `UNKNOWN_PACKAGE`), `TOKEN_PROVIDER_ERROR` and `TINKER_ERROR` (were `ERROR`).
 - A token provider that does not answer, or whose React instance is gone, fails after at most 30 seconds instead of hanging.
 - `Tinker.presentPaywall(offering?)` opens the hosted paywall natively and returns the refreshed customer info.

@@ -1,5 +1,6 @@
 import Foundation
 import React
+import UIKit
 import TinkerPayments
 
 private struct BridgeError: Error {
@@ -49,7 +50,10 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
 
     @objc func logInWithTokenProvider(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         run(resolve, reject) {
-            try Self.json(await Tinker.shared.logIn(tokenProvider: { try await self.requestToken() }))
+            try Self.json(await Tinker.shared.logIn(tokenProvider: { [weak self] in
+                guard let self else { throw BridgeError(code: "TOKEN_PROVIDER_ERROR", message: "React Native was reloaded.") }
+                return try await self.requestToken()
+            }))
         }
     }
 
@@ -64,7 +68,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
 
     @objc func logOut(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         run(resolve, reject) {
-            await Tinker.shared.logOut()
+            try await Tinker.shared.logOut()
             return nil
         }
     }
@@ -88,7 +92,12 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
     @objc func setAttributes(_ attributes: NSDictionary, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         run(resolve, reject) {
             var values: [String: String?] = [:]
-            for case let (key as String, value) in attributes { values[key] = value as? String }
+            for case let (key as String, value) in attributes {
+                guard value is String || value is NSNull else {
+                    throw BridgeError(code: "INVALID_ARGUMENT", message: "Attribute '\(key)' must be a string or null (null deletes it)")
+                }
+                values[key] = value as? String
+            }
             return try Self.json(await Tinker.shared.setAttributes(values))
         }
     }
@@ -117,6 +126,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
             let details = PaymentDetails(
                 phone: details["phone"] as? String, email: details["email"] as? String,
                 name: details["name"] as? String, country: details["country"] as? String)
+            if method.completes != "await_customer" { try await Self.requireWindow() }
             let result: PaymentResult
             if let productId = target["productId"] as? String {
                 result = try await Tinker.shared.pay(productID: productId, method: method, details: details)
@@ -148,7 +158,10 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
     }
 
     @objc func presentPaywall(_ offering: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-        run(resolve, reject) { try Self.json(await Tinker.shared.presentPaywall(offering: offering)) }
+        run(resolve, reject) {
+            try await Self.requireWindow()
+            return try Self.json(await Tinker.shared.presentPaywall(offering: offering))
+        }
     }
 
     private func requestToken() async throws -> String {
@@ -181,6 +194,14 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
         }
     }
 
+    @MainActor private static func requireWindow() throws {
+        let hasKeyWindow = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).contains { $0.isKeyWindow }
+        guard hasKeyWindow else {
+            throw BridgeError(code: "NO_ACTIVITY", message: "There is no foreground window to show this on. Call this while the app is in the foreground.")
+        }
+    }
+
     private static func json<T: Encodable>(_ value: T) throws -> Any {
         try JSONSerialization.jsonObject(with: TinkerJSON.encoder.encode(value), options: .fragmentsAllowed)
     }
@@ -200,7 +221,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
                 info["status"] = status
                 info["apiCode"] = apiCode
                 info["requestId"] = requestID
-                info["retryAfter"] = retryAfter.map { String(Int($0)) }
+                info["retryAfter"] = retryAfter.map { String(Int($0.rounded(.up))) }
             case .productUnavailable(let productID, let package):
                 code = "PRODUCT_UNAVAILABLE"
                 info["productId"] = productID
