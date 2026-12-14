@@ -31,7 +31,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
         observer = nil
     }
 
-    @objc func configure(_ publicKey: String, baseUrl: String?, logLevel: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+    @objc func configure(_ publicKey: String, baseUrl: String?, logLevel: String?, applePayMerchantId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         let level: LogLevel
         switch logLevel {
         case "off": level = .off
@@ -39,7 +39,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
         case "debug": level = .debug
         default: level = .automatic
         }
-        Tinker.configure(publicKey: publicKey, baseURL: baseUrl.flatMap(URL.init(string:)), logLevel: level)
+        Tinker.configure(publicKey: publicKey, baseURL: baseUrl.flatMap(URL.init(string:)), logLevel: level, applePayMerchantID: applePayMerchantId)
         resolve(nil)
     }
 

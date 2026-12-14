@@ -35,7 +35,7 @@ await Tinker.purchase(offerings.offerings[0].packages[0]);
 if (await Tinker.isEntitled('pro')) unlock();
 ```
 
-`pk_test_` keys use the sandbox API, `pk_live_` keys the live API. `configure` also takes `baseUrl` and `logLevel` (`'off' | 'error' | 'debug'`). Call it once at app start, before any other call. Each package carries the store's localised `store_price` and `is_available` (false when the store did not return the product). Pass packages from `getOfferings()` to `purchase` and `pay`; they are found again natively, so no earlier `getOfferings()` call is needed.
+`pk_test_` keys use the sandbox API, `pk_live_` keys the live API. `configure` also takes `baseUrl`, `logLevel` and, on iOS, `applePayMerchantId` (`'off' | 'error' | 'debug'`). Call it once at app start, before any other call. Each package carries the store's localised `store_price` and `is_available` (false when the store did not return the product). Pass packages from `getOfferings()` to `purchase` and `pay`; they are found again natively, so no earlier `getOfferings()` call is needed.
 
 `purchase` returns `{ type: 'success', customerInfo } | { type: 'userCancelled' } | { type: 'pending' }`. `pending` means the store needs approval (Ask to Buy, slow payment); the approved purchase arrives through the listener:
 
@@ -75,7 +75,14 @@ await Tinker.cancelSubscription(subscriptionId);   // Tinker-billed subscription
 await Tinker.showManageSubscriptions();            // store-billed subscriptions
 ```
 
-`pay` returns `{ type: 'success', customerInfo } | { type: 'pending', paymentId } | { type: 'cancelled' } | { type: 'failed', status }`. Wallet methods are left out of `getPaymentMethods`.
+`pay` returns `{ type: 'success', customerInfo } | { type: 'pending', paymentId } | { type: 'cancelled' } | { type: 'failed', status }`.
+
+### Apple Pay and Google Pay
+
+`getPaymentMethods` lists `apple_pay` or `google_pay` when the device can pay, and `pay` with it shows the wallet sheet; closing it returns `{ type: 'cancelled' }`. Enable the wallet on your Stripe account.
+
+- iOS: create a merchant ID, add the Apple Pay capability to the app target, and pass it: `Tinker.configure({ publicKey, applePayMerchantId: 'merchant.com.acme.app' })`. Without it, `apple_pay` is not listed and `pay` throws `NotConfiguredError`.
+- Android: nothing to set up; `applePayMerchantId` is ignored. Paying with `apple_pay` throws `WalletNotSupportedError`.
 
 ## Errors
 

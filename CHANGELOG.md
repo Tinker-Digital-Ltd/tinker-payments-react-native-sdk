@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Apple Pay and Google Pay sheets through `getPaymentMethods` and `pay`. `configure` takes an optional `applePayMerchantId` (iOS; ignored on Android).
+
 ## 0.2.0
 
 - Native module `TinkerPaymentsNative` bridging the iOS and Android SDKs: `Tinker.configure`, `logIn`, `logInWithTokenProvider`, `logOut`, `getCustomerInfo`, `getEntitlement`, `isEntitled`, `getOfferings`, `setAttributes`, `purchase`, `restorePurchases`, `addCustomerInfoListener`, `getPaymentMethods`, `pay`, `cancelSubscription`, `showManageSubscriptions`.

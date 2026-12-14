@@ -67,7 +67,7 @@ test('methods pass arguments to the native module and return its result', async 
     getPaymentMethods: [method],
     configure: undefined
   });
-  await tinker.configure({ publicKey: 'pk_test_x', baseUrl: 'http://localhost:8080', logLevel: 'debug' });
+  await tinker.configure({ publicKey: 'pk_test_x', baseUrl: 'http://localhost:8080', logLevel: 'debug', applePayMerchantId: 'merchant.com.acme' });
   await tinker.configure({ publicKey: 'pk_test_x' });
   assert.equal(await tinker.logIn('tok'), info);
   assert.equal(await tinker.getCustomerInfo(), info);
@@ -83,8 +83,8 @@ test('methods pass arguments to the native module and return its result', async 
   assert.deepEqual(
     calls.map((c) => [c.name, ...c.args]),
     [
-      ['configure', 'pk_test_x', 'http://localhost:8080', 'debug'],
-      ['configure', 'pk_test_x', null, null],
+      ['configure', 'pk_test_x', 'http://localhost:8080', 'debug', 'merchant.com.acme'],
+      ['configure', 'pk_test_x', null, null, null],
       ['logIn', 'tok'],
       ['getCustomerInfo'],
       ['getEntitlement', 'pro'],

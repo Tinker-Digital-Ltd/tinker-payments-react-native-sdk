@@ -3,7 +3,7 @@
 
 @interface RCT_EXTERN_MODULE (TinkerPaymentsNative, RCTEventEmitter)
 
-RCT_EXTERN_METHOD(configure : (NSString *)publicKey baseUrl : (NSString *)baseUrl logLevel : (NSString *)logLevel resolve : (
+RCT_EXTERN_METHOD(configure : (NSString *)publicKey baseUrl : (NSString *)baseUrl logLevel : (NSString *)logLevel applePayMerchantId : (NSString *)applePayMerchantId resolve : (
     RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(logIn : (NSString *)customerToken resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(logInWithTokenProvider : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)

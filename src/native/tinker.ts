@@ -13,7 +13,7 @@ export interface PayTarget {
 }
 
 export interface NativeModuleSpec {
-  configure(publicKey: string, baseUrl: string | null, logLevel: string | null): Promise<void>;
+  configure(publicKey: string, baseUrl: string | null, logLevel: string | null, applePayMerchantId: string | null): Promise<void>;
   logIn(customerToken: string): Promise<CustomerInfo>;
   logInWithTokenProvider(): Promise<CustomerInfo>;
   tokenProviderReply(requestId: string, token: string | null, error: string | null): void;
@@ -55,8 +55,8 @@ export class TinkerNative {
     }
   }
 
-  configure({ publicKey, baseUrl, logLevel }: ConfigureOptions): Promise<void> {
-    return this.call((m) => m.configure(publicKey, baseUrl ?? null, logLevel ?? null));
+  configure({ publicKey, baseUrl, logLevel, applePayMerchantId }: ConfigureOptions): Promise<void> {
+    return this.call((m) => m.configure(publicKey, baseUrl ?? null, logLevel ?? null, applePayMerchantId ?? null));
   }
 
   logIn(customerToken: string): Promise<CustomerInfo> {

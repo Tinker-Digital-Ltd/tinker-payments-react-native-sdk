@@ -78,7 +78,7 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun configure(publicKey: String, baseUrl: String?, logLevel: String?, promise: Promise) = respond(promise) {
+    fun configure(publicKey: String, baseUrl: String?, logLevel: String?, applePayMerchantId: String?, promise: Promise) = respond(promise) {
         val level = when (logLevel) {
             "debug" -> LogLevel.DEBUG
             "error" -> LogLevel.ERROR

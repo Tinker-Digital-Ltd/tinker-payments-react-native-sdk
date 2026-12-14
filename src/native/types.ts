@@ -6,6 +6,7 @@ export interface ConfigureOptions {
   publicKey: string;
   baseUrl?: string | null;
   logLevel?: LogLevel;
+  applePayMerchantId?: string | null;
 }
 
 type WebPackage = CustomerOfferings['offerings'][number]['packages'][number];
