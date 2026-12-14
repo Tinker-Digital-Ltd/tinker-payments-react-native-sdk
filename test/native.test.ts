@@ -9,7 +9,6 @@ import {
   NotConfiguredError,
   ProductUnavailableError,
   Tinker,
-  TinkerNative,
   UseStoreBillingError,
   WalletNotSupportedError,
   errors,
@@ -18,12 +17,11 @@ import {
   useOfferings,
   usePurchase,
   type CustomerInfo,
-  type NativeBridge,
-  type NativeModuleSpec,
   type NativePackage,
   type PaymentMethod,
   type PurchaseState
 } from '../src';
+import { TinkerNative, type NativeBridge, type NativeModuleSpec } from '../src/native/tinker';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -119,9 +117,10 @@ test('test store packages keep their price and availability, a failed test purch
   const [loaded] = (await tinker.getOfferings()).offerings[0].packages as NativePackage[];
   assert.equal(loaded.store_price, 'KES 499.00');
   assert.equal(loaded.is_available, true);
-  const failed = await makeBridge({ purchase: reject('STORE', 'Test purchase failed') }).tinker.purchase(testPkg).catch((e: unknown) => e);
-  assert.ok(failed instanceof errors.TinkerError);
-  assert.equal((failed as errors.TinkerError).code, 'STORE');
+  const failed = await makeBridge({ purchase: reject('BILLING_UNAVAILABLE', 'Test purchase failed') }).tinker.purchase(testPkg).catch((e: unknown) => e);
+  assert.ok(failed instanceof BillingUnavailableError);
+  assert.equal(failed.message, 'Test purchase failed');
+  assert.equal(failed.responseCode, null);
   assert.deepEqual(await makeBridge({ purchase: { type: 'userCancelled' } }).tinker.purchase(testPkg), { type: 'userCancelled' });
 });
 
@@ -134,6 +133,13 @@ test('pay sends a package or a product id and returns every outcome', async () =
     assert.deepEqual(calls[0].args, [{ package: { offeringIdentifier: 'default', identifier: 'monthly' } }, method, { phone: '254700000000' }]);
     assert.deepEqual(calls[1].args, [{ productId: 'prod_1' }, method, {}]);
   }
+});
+
+test('presentPaywall passes an optional offering and returns customer info', async () => {
+  const { tinker, calls } = makeBridge({ presentPaywall: info });
+  assert.equal(await tinker.presentPaywall(), info);
+  await tinker.presentPaywall('pro');
+  assert.deepEqual(calls.map((c) => c.args), [[null], ['pro']]);
 });
 
 test('showManageSubscriptions passes an optional package', async () => {

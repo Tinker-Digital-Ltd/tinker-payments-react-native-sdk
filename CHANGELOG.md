@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `Tinker.presentPaywall(offering?)` opens the hosted paywall natively and returns the refreshed customer info.
+- A store failure is a `BillingUnavailableError` on iOS too (was code `STORE`). `ApiError.retryAfter` is also set on Android.
+- `TinkerNative`, `NativeBridge` and `NativeModuleSpec` are no longer exported from the package entry.
 - Apple Pay and Google Pay sheets through `getPaymentMethods` and `pay`. `configure` takes an optional `applePayMerchantId` (iOS; ignored on Android).
 - Test store: with a `pk_test_` key, packages the store has no product for are available with the test price in `store_price`, and `purchase` shows a native "Test purchase" dialog. Needs the iOS and Android SDK releases with the test store.
 

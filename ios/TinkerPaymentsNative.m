@@ -22,6 +22,7 @@ RCT_EXTERN_METHOD(getPaymentMethods : (NSString *)currency country : (NSString *
 RCT_EXTERN_METHOD(pay : (NSDictionary *)target method : (NSDictionary *)method details : (NSDictionary *)details resolve : (
     RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(cancelSubscription : (NSString *)id resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(presentPaywall : (NSString *)offering resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(showManageSubscriptions : (NSDictionary *)package resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
 
 @end

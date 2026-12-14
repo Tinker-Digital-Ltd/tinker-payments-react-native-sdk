@@ -147,6 +147,10 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
         }
     }
 
+    @objc func presentPaywall(_ offering: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        run(resolve, reject) { try Self.json(await Tinker.shared.presentPaywall(offering: offering)) }
+    }
+
     private func requestToken() async throws -> String {
         let id = UUID().uuidString
         return try await withCheckedThrowingContinuation { continuation in
@@ -199,7 +203,7 @@ final class TinkerPaymentsNative: RCTEventEmitter, @unchecked Sendable {
                 info["productId"] = productID
                 info["package"] = package
             case .unverifiedTransaction: code = "UNVERIFIED_TRANSACTION"
-            case .store: code = "STORE"
+            case .store: code = "BILLING_UNAVAILABLE"
             case .loginRequired: code = "LOGIN_REQUIRED"
             case .useStoreBilling: code = "USE_STORE_BILLING"
             case .walletNotSupported: code = "WALLET_NOT_SUPPORTED"

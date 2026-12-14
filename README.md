@@ -39,7 +39,7 @@ if (await Tinker.isEntitled('pro')) unlock();
 
 ### Test store
 
-With a `pk_test_` key, a package the store has no product for is available (`is_available` true, `store_price` is the test price) and `purchase` shows a native "Test purchase" dialog (purchase, fail, cancel). It works in the iOS simulator and Android emulator with no App Store Connect or Play Console setup, and records the purchase on the sandbox only. A failed test purchase rejects as a store error (`BillingUnavailableError` on Android), cancel returns `userCancelled`. A `pk_live_` key never uses it.
+With a `pk_test_` key, a package the store has no product for is available (`is_available` true, `store_price` is the test price) and `purchase` shows a native "Test purchase" dialog (purchase, fail, cancel). It works in the iOS simulator and Android emulator with no App Store Connect or Play Console setup, and records the purchase on the sandbox only. A failed test purchase rejects with `BillingUnavailableError`, cancel returns `userCancelled`. A `pk_live_` key never uses it.
 
 `purchase` returns `{ type: 'success', customerInfo } | { type: 'userCancelled' } | { type: 'pending' }`. `pending` means the store needs approval (Ask to Buy, slow payment); the approved purchase arrives through the listener:
 
@@ -90,7 +90,7 @@ await Tinker.showManageSubscriptions();            // store-billed subscriptions
 
 ## Errors
 
-Native errors are mapped to the web SDK classes where they mean the same: `errors.NetworkError` and `errors.ApiError` (`errorCode`, `httpStatus`, `requestId`, `retryAfter`). Native-only, all extending `errors.TinkerError`: `NotConfiguredError`, `ProductUnavailableError`, `LoginRequiredError`, `UseStoreBillingError`, `WalletNotSupportedError`, `BillingUnavailableError`, and `NativeModuleNotLinkedError` (module missing, for example in Expo Go). Messages come from the native SDKs and say what to check. Other native failures (`NO_ACTIVITY`, `UNKNOWN_PACKAGE`, `UNVERIFIED_TRANSACTION`, ...) are a `TinkerError` with that `code`.
+Native errors are mapped to the web SDK classes where they mean the same: `errors.NetworkError` and `errors.ApiError` (`errorCode`, `httpStatus`, `requestId`, `retryAfter`). A store failure (Google Play Billing, StoreKit, the test store) is a `BillingUnavailableError` on both platforms (`responseCode` is Play's code, null on iOS). Native-only, all extending `errors.TinkerError`: `NotConfiguredError`, `ProductUnavailableError`, `LoginRequiredError`, `UseStoreBillingError`, `WalletNotSupportedError`, `BillingUnavailableError`, and `NativeModuleNotLinkedError` (module missing, for example in Expo Go). Messages come from the native SDKs and say what to check. Other native failures (`NO_ACTIVITY`, `UNKNOWN_PACKAGE`, `UNVERIFIED_TRANSACTION`, ...) are a `TinkerError` with that `code`.
 
 ## Web client
 
@@ -140,6 +140,8 @@ await Linking.openURL(await tinker.paywallUrl({ returnUrl: 'myapp://after-purcha
 ```
 
 The URL carries `pk`, the current customer token, `return_url` and the optional `offering` (omit it for the current offering), all URL-encoded. The hosted page only accepts a `https` return URL (or `http://localhost`), so use a universal link or an https page that opens your app. The customer comes back with `package`, `offering`, `product_id` and `billing_period` appended. Pass `paywallBaseUrl` to the client to override the site origin (default `https://tinkerpayments.com`, path `/paywall`).
+
+On the native `Tinker`, `await Tinker.presentPaywall('default')` opens the hosted paywall in an in-app browser (Custom Tab on Android) and returns the refreshed customer info when the customer closes it; omit the offering for the current one. It needs `logIn` (`LoginRequiredError` otherwise) and, on Android, a foreground activity. Android returns to Tinker's own return page.
 
 ## Backend-started purchases
 

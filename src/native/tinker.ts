@@ -2,12 +2,12 @@ import type { CustomerAttributes, CustomerInfo, EntitlementStatus, PaymentMethod
 import { NativeModuleNotLinkedError, mapNativeError } from './errors';
 import type { ConfigureOptions, NativeOfferings, NativePackage, NativePayOptions, PayResult, PurchaseOptions, PurchaseResult } from './types';
 
-export interface PackageRef {
+interface PackageRef {
   offeringIdentifier: string;
   identifier: string;
 }
 
-export interface PayTarget {
+interface PayTarget {
   package?: PackageRef;
   productId?: string;
 }
@@ -29,6 +29,7 @@ export interface NativeModuleSpec {
   pay(target: PayTarget, method: PaymentMethod, details: NonNullable<NativePayOptions['details']>): Promise<PayResult>;
   cancelSubscription(id: string): Promise<CustomerInfo>;
   showManageSubscriptions(pkg: PackageRef | null): Promise<void>;
+  presentPaywall(offering: string | null): Promise<CustomerInfo>;
 }
 
 export interface NativeBridge {
@@ -132,6 +133,10 @@ export class TinkerNative {
 
   showManageSubscriptions(pkg?: NativePackage): Promise<void> {
     return this.call((m) => m.showManageSubscriptions(pkg ? ref(pkg) : null));
+  }
+
+  presentPaywall(offering?: string): Promise<CustomerInfo> {
+    return this.call((m) => m.presentPaywall(offering ?? null));
   }
 }
 

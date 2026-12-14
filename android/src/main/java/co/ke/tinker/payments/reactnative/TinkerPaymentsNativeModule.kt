@@ -183,6 +183,9 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
         null
     }
 
+    @ReactMethod
+    fun presentPaywall(offering: String?, promise: Promise) = respond(promise) { Tinker.presentPaywall(activity(), offering).toJson() }
+
     private suspend fun requestToken(): String {
         val id = UUID.randomUUID().toString()
         val waiter = CompletableDeferred<String>()
@@ -225,6 +228,7 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
                 info.putInt("status", error.httpStatus)
                 error.code?.let { info.putString("apiCode", it) }
                 error.requestId?.let { info.putString("requestId", it) }
+                error.retryAfter?.let { info.putString("retryAfter", it.toString()) }
                 "API"
             }
             is BillingUnavailableError -> {

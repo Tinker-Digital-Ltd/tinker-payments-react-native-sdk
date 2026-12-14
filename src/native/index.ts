@@ -1,4 +1,4 @@
-export { Tinker, TinkerNative, type NativeBridge, type NativeModuleSpec, type PackageRef, type PayTarget } from './tinker';
+export { Tinker } from './tinker';
 export {
   BillingUnavailableError,
   LoginRequiredError,
