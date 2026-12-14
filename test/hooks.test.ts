@@ -34,7 +34,8 @@ test('paywallUrl is available on the re-exported client', async () => {
   const { client } = makeClient(() => ok({}));
   const url = new URL(await client.paywallUrl({ returnUrl: 'myapp://done', offering: 'default' }));
   assert.equal(url.origin + url.pathname, 'https://tinkerpayments.com/paywall');
-  assert.deepEqual(Object.fromEntries(url.searchParams), { pk: 'pk_test_x', token: 't', return_url: 'myapp://done', offering: 'default' });
+  assert.deepEqual(Object.fromEntries(url.searchParams), { pk: 'pk_test_x', return_url: 'myapp://done', offering: 'default' });
+  assert.equal(url.hash, '#token=t');
 });
 
 test('useCustomerInfo loads data', async () => {
