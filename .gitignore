@@ -3,3 +3,5 @@ dist/
 dist-test/
 *.tgz
 web-sdk/
+build/
+.gradle/
