@@ -2,19 +2,16 @@ package co.ke.tinker.payments.reactnative
 
 import co.ke.tinker.payments.android.ApiError
 import co.ke.tinker.payments.android.BillingUnavailableError
-import co.ke.tinker.payments.android.CustomerInfo
-import co.ke.tinker.payments.android.EntitlementStatus
 import co.ke.tinker.payments.android.LogLevel
 import co.ke.tinker.payments.android.LoginRequiredError
 import co.ke.tinker.payments.android.NetworkError
 import co.ke.tinker.payments.android.NotConfiguredError
 import co.ke.tinker.payments.android.NothingToReplaceError
-import co.ke.tinker.payments.android.Package
 import co.ke.tinker.payments.android.PaymentDetails
+import co.ke.tinker.payments.android.PackageNotFoundError
 import co.ke.tinker.payments.android.PaymentField
 import co.ke.tinker.payments.android.PaymentMethod
 import co.ke.tinker.payments.android.PaymentResult
-import co.ke.tinker.payments.android.Product
 import co.ke.tinker.payments.android.ProductUnavailableError
 import co.ke.tinker.payments.android.PurchaseResult
 import co.ke.tinker.payments.android.ReplacementMode
@@ -38,14 +35,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
 
 private class BridgeError(val code: String, message: String) : Exception(message)
 
 class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val packages = ConcurrentHashMap<String, Package>()
     private val tokenWaiters = ConcurrentHashMap<String, CompletableDeferred<String>>()
     private var listeners = 0
     private var observer: Job? = null
@@ -75,10 +69,7 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
     private fun observe() {
         if (listeners == 0 || observer?.isActive == true) return
         observer = scope.launch {
-            try {
-                Tinker.customerInfoUpdates.collect { emit("tinkerCustomerInfo", customerInfo(it)) }
-            } catch (_: NotConfiguredError) {
-            }
+            Tinker.customerInfoUpdates.collect { emit("tinkerCustomerInfo", it.toJson()) }
         }
     }
 
@@ -90,19 +81,19 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
     fun configure(publicKey: String, baseUrl: String?, logLevel: String?, promise: Promise) = respond(promise) {
         val level = when (logLevel) {
             "debug" -> LogLevel.DEBUG
-            "off", "error" -> LogLevel.OFF
+            "error" -> LogLevel.ERROR
+            "off" -> LogLevel.OFF
             else -> null
         }
         Tinker.configure(context, publicKey, baseUrl, level)
-        observe()
         null
     }
 
     @ReactMethod
-    fun logIn(customerToken: String, promise: Promise) = respond(promise) { customerInfo(Tinker.logIn(customerToken)) }
+    fun logIn(customerToken: String, promise: Promise) = respond(promise) { Tinker.logIn(customerToken).toJson() }
 
     @ReactMethod
-    fun logInWithTokenProvider(promise: Promise) = respond(promise) { customerInfo(Tinker.logIn { requestToken() }) }
+    fun logInWithTokenProvider(promise: Promise) = respond(promise) { Tinker.logIn { requestToken() }.toJson() }
 
     @ReactMethod
     fun tokenProviderReply(requestId: String, token: String?, error: String?) {
@@ -117,38 +108,21 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun getCustomerInfo(promise: Promise) = respond(promise) { customerInfo(Tinker.customerInfo()) }
+    fun getCustomerInfo(promise: Promise) = respond(promise) { Tinker.customerInfo().toJson() }
 
     @ReactMethod
-    fun getEntitlement(identifier: String, promise: Promise) = respond(promise) { entitlement(Tinker.entitlement(identifier)) }
+    fun getEntitlement(identifier: String, promise: Promise) = respond(promise) { Tinker.entitlement(identifier).toJson() }
 
     @ReactMethod
     fun isEntitled(identifier: String, promise: Promise) = respond(promise) { Tinker.isEntitled(identifier) }
 
     @ReactMethod
-    fun getOfferings(promise: Promise) = respond(promise) {
-        val offerings = Tinker.offerings()
-        val known = offerings.offerings.flatMap { it.packages }.associateBy { key(it.offeringIdentifier, it.identifier) }
-        packages.clear()
-        packages.putAll(known)
-        mapOf(
-            "current_offering_identifier" to offerings.currentOfferingIdentifier,
-            "offerings" to offerings.offerings.map { offering ->
-                mapOf(
-                    "identifier" to offering.identifier,
-                    "display_name" to offering.displayName,
-                    "metadata" to offering.metadata?.let(::bridgeValue),
-                    "packages" to offering.packages.map(::pkg),
-                )
-            },
-            "experiment" to offerings.experiment?.let { mapOf("id" to it.id, "variant" to it.variant) },
-        )
-    }
+    fun getOfferings(promise: Promise) = respond(promise) { Tinker.offerings().toJson() }
 
     @ReactMethod
     fun setAttributes(attributes: ReadableMap, promise: Promise) = respond(promise) {
         val values = attributes.keySetIterator().let { keys -> generateSequence { if (keys.hasNextKey()) keys.nextKey() else null }.associateWith { attributes.text(it) } }
-        customerInfo(Tinker.setAttributes(values))
+        Tinker.setAttributes(values).toJson()
     }
 
     @ReactMethod
@@ -156,30 +130,22 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
         val result = Tinker.purchase(
             activity(),
             known(pkg),
-            replacing?.let(::known),
+            replacing?.let { known(it) },
             replacementMode?.let { ReplacementMode.valueOf(it) } ?: ReplacementMode.WITH_TIME_PRORATION,
         )
         when (result) {
-            is PurchaseResult.Success -> mapOf("type" to "success", "customerInfo" to customerInfo(result.customerInfo))
+            is PurchaseResult.Success -> mapOf("type" to "success", "customerInfo" to result.customerInfo.toJson())
             PurchaseResult.UserCancelled -> mapOf("type" to "userCancelled")
             PurchaseResult.Pending -> mapOf("type" to "pending")
         }
     }
 
     @ReactMethod
-    fun restorePurchases(promise: Promise) = respond(promise) { customerInfo(Tinker.restorePurchases()) }
+    fun restorePurchases(promise: Promise) = respond(promise) { Tinker.restorePurchases().toJson() }
 
     @ReactMethod
     fun getPaymentMethods(currency: String?, country: String?, promise: Promise) = respond(promise) {
-        val code = currency ?: throw BridgeError("INVALID_ARGUMENT", "getPaymentMethods needs a currency on Android.")
-        Tinker.paymentMethods(code, country).map { method ->
-            mapOf(
-                "method" to method.method,
-                "name" to method.name,
-                "fields" to method.fields.map { mapOf("name" to it.name, "required" to it.required) },
-                "completes" to method.completes,
-            )
-        }
+        Tinker.paymentMethods(currency, country).map { it.toJson() }
     }
 
     @ReactMethod
@@ -201,7 +167,7 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
             Tinker.pay(activity(), known(target.getMap("package")!!), paymentMethod, paymentDetails)
         }
         when (result) {
-            is PaymentResult.Success -> mapOf("type" to "success", "customerInfo" to customerInfo(result.customerInfo))
+            is PaymentResult.Success -> mapOf("type" to "success", "customerInfo" to result.customerInfo.toJson())
             is PaymentResult.Pending -> mapOf("type" to "pending", "paymentId" to result.paymentId)
             PaymentResult.Cancelled -> mapOf("type" to "cancelled")
             is PaymentResult.Failed -> mapOf("type" to "failed", "status" to result.status)
@@ -209,11 +175,11 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun cancelSubscription(id: String, promise: Promise) = respond(promise) { customerInfo(Tinker.cancelSubscription(id)) }
+    fun cancelSubscription(id: String, promise: Promise) = respond(promise) { Tinker.cancelSubscription(id).toJson() }
 
     @ReactMethod
     fun showManageSubscriptions(pkg: ReadableMap?, promise: Promise) = respond(promise) {
-        Tinker.showManageSubscriptions(activity(), pkg?.let(::known))
+        Tinker.showManageSubscriptions(activity(), pkg?.let { known(it) })
         null
     }
 
@@ -231,15 +197,8 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
 
     private fun activity() = context.currentActivity ?: throw BridgeError("NO_ACTIVITY", "There is no foreground activity. Call this while the app is in the foreground.")
 
-    private fun key(offering: String, identifier: String) = "$offering/$identifier"
-
-    private fun known(reference: ReadableMap): Package {
-        val offering = reference.text("offeringIdentifier")
-        val identifier = reference.text("identifier")
-        if (offering == null || identifier == null) throw BridgeError("UNKNOWN_PACKAGE", "Pass a package from getOfferings().")
-        return packages[key(offering, identifier)]
-            ?: throw BridgeError("UNKNOWN_PACKAGE", "Package $identifier is not known. Call getOfferings() first and pass one of its packages.")
-    }
+    private suspend fun known(reference: ReadableMap) =
+        Tinker.packageFor(reference.text("offeringIdentifier").orEmpty(), reference.text("identifier").orEmpty())
 
     private fun respond(promise: Promise, work: suspend () -> Any?) {
         scope.launch {
@@ -276,6 +235,7 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
                 info.putString("productId", error.productId)
                 "PRODUCT_UNAVAILABLE"
             }
+            is PackageNotFoundError -> "UNKNOWN_PACKAGE"
             is NothingToReplaceError -> "NOTHING_TO_REPLACE"
             is LoginRequiredError -> "LOGIN_REQUIRED"
             is UseStoreBillingError -> "USE_STORE_BILLING"
@@ -289,74 +249,3 @@ class TinkerPaymentsNativeModule(private val context: ReactApplicationContext) :
 }
 
 private fun ReadableMap.text(name: String): String? = if (hasKey(name) && !isNull(name)) getString(name) else null
-
-private fun bridgeValue(value: Any?): Any? = when (value) {
-    is JSONObject -> value.keys().asSequence().associateWith { bridgeValue(value.opt(it)) }
-    is JSONArray -> List(value.length()) { bridgeValue(value.opt(it)) }
-    is Map<*, *> -> value.entries.associate { it.key.toString() to bridgeValue(it.value) }
-    JSONObject.NULL -> null
-    else -> value
-}
-
-private fun entitlement(e: EntitlementStatus) = mapOf(
-    "identifier" to e.identifier,
-    "is_active" to e.isActive,
-    "will_renew" to e.willRenew,
-    "period_type" to e.periodType,
-    "store" to e.store,
-    "product_identifier" to e.productIdentifier,
-    "latest_purchase_date" to e.latestPurchaseDate,
-    "original_purchase_date" to e.originalPurchaseDate,
-    "expiration_date" to e.expirationDate,
-    "grace_period_expiration_date" to e.gracePeriodExpirationDate,
-    "unsubscribe_detected_at" to e.unsubscribeDetectedAt,
-    "billing_issue_detected_at" to e.billingIssueDetectedAt,
-    "is_sandbox" to e.isSandbox,
-)
-
-private fun customerInfo(info: CustomerInfo) = mapOf(
-    "external_customer_id" to info.externalCustomerId,
-    "aliases" to info.aliases,
-    "first_seen" to info.firstSeen,
-    "management_url" to info.managementUrl,
-    "entitlements" to mapOf(
-        "active" to info.entitlements.active.mapValues { entitlement(it.value) },
-        "all" to info.entitlements.all.mapValues { entitlement(it.value) },
-    ),
-    "active_subscriptions" to info.activeSubscriptions,
-    "all_purchased_product_identifiers" to info.allPurchasedProductIdentifiers,
-    "latest_expiration_date" to info.latestExpirationDate,
-    "non_subscription_transactions" to info.nonSubscriptionTransactions.map {
-        mapOf(
-            "id" to it.id,
-            "product_identifier" to it.productIdentifier,
-            "purchase_date" to it.purchaseDate,
-            "store" to it.store,
-            "is_sandbox" to it.isSandbox,
-        )
-    },
-    "attributes" to bridgeValue(info.attributes),
-    "app_account_token" to info.appAccountToken,
-)
-
-private fun product(p: Product) = mapOf(
-    "id" to p.id,
-    "type" to p.type,
-    "name" to p.name,
-    "price" to p.price,
-    "currency" to p.currency,
-    "access_period" to p.accessPeriod,
-    "product_type" to p.productType,
-    "store_product_ids" to p.storeProductIds,
-    "is_active" to p.isActive,
-    "created_at" to p.createdAt,
-)
-
-private fun pkg(p: Package) = mapOf(
-    "identifier" to p.identifier,
-    "billing_period" to p.billingPeriod,
-    "offering_identifier" to p.offeringIdentifier,
-    "product" to product(p.product),
-    "store_price" to p.formattedPrice,
-    "is_available" to p.isAvailable,
-)
