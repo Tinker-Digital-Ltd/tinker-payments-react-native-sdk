@@ -1,14 +1,89 @@
 # tinker-payments-react-native-sdk
 
-React Native SDK for Tinker Payments customer access. Re-exports [`tinker-payments-web-sdk`](../tinker-payments-web-sdk) and adds React hooks. No native modules. It never holds your app secret.
+React Native SDK for Tinker Payments. Re-exports [`tinker-payments-web-sdk`](../tinker-payments-web-sdk), adds React hooks, and bridges the native iOS and Android SDKs for App Store / Google Play purchases and Tinker Pay. It never holds your app secret.
+
+The web client (`TinkerClient`) is pure JS and works without the native module. The native `Tinker` object needs the native SDKs.
 
 ## Install
 
 ```sh
 npm install tinker-payments-react-native-sdk
+cd ios && pod install
 ```
 
-## Setup
+Requires React Native 0.74+, iOS 15+, Android minSdk 23. Autolinking does the rest; rebuild the app after installing. The module is a legacy-bridge module: it runs on the old architecture and through React Native's interop layer on the New Architecture.
+
+It does not run in Expo Go. Use a development build (`npx expo prebuild` then `npx expo run:ios` / `run:android`, or EAS Build).
+
+### Native SDK dependency
+
+The module depends on the Tinker native SDKs: pod `TinkerPayments ~> 0.2` and `co.ke.tinker:payments-android:0.2.0`. They are not on a public registry yet, so they must be published first, or added by local path:
+
+- iOS: in the app's `Podfile`, `pod 'TinkerPayments', :path => '/path/to/tinker-payments-ios-sdk'`.
+- Android: run `./gradlew :payments-android:publishToMavenLocal` in the SDK and add `allprojects { repositories { mavenLocal() } }` to the app's `android/build.gradle`.
+
+Add the In-App Purchase capability to the iOS target.
+
+## Quick start
+
+```ts
+import { Tinker } from 'tinker-payments-react-native-sdk';
+
+await Tinker.configure({ publicKey: 'pk_test_...' });
+const offerings = await Tinker.getOfferings();
+await Tinker.purchase(offerings.offerings[0].packages[0]);
+if (await Tinker.isEntitled('pro')) unlock();
+```
+
+`pk_test_` keys use the sandbox API, `pk_live_` keys the live API. `configure` also takes `baseUrl` and `logLevel` (`'off' | 'error' | 'debug'`). Call it once at app start, before any other call. Each package carries the store's localised `store_price` and `is_available` (false when the store did not return the product). Pass packages from `getOfferings()` to `purchase` and `pay`.
+
+`purchase` returns `{ type: 'success', customerInfo } | { type: 'userCancelled' } | { type: 'pending' }`. `pending` means the store needs approval (Ask to Buy, slow payment); the approved purchase arrives through the listener:
+
+```ts
+const unsubscribe = Tinker.addCustomerInfoListener((info) => update(info));
+```
+
+`restorePurchases()` sends the purchases the store lists to Tinker. With `usePurchase()`:
+
+```tsx
+const { purchase, restore, loading, error, result } = usePurchase();
+```
+
+On Android, `purchase(pkg, { replacing, replacementMode })` switches from the plan the customer owns (`replacementMode`: `WITH_TIME_PRORATION` default, `CHARGE_PRORATED_PRICE`, `WITHOUT_PRORATION`, `CHARGE_FULL_PRICE`, `DEFERRED`); iOS ignores both. `purchase`, `pay` and `showManageSubscriptions` need a foreground Android activity and fail with `NO_ACTIVITY` otherwise.
+
+## Identifying customers
+
+Without a call the customer is anonymous, identified by an ID stored on the device. To tie purchases to your own users, get a customer token from your backend (`POST /v1/merchant/customers/{id}/token`):
+
+```ts
+await Tinker.logIn(token);                                          // merges the anonymous customer
+await Tinker.logInWithTokenProvider(() => fetchTokenFromBackend());  // called again when a token is needed
+await Tinker.setAttributes({ email: 'a@b.c', old: null });          // needs logIn; null deletes
+await Tinker.logOut();
+```
+
+Call `logIn` again at each app start; the token provider is not persisted.
+
+## Purchases vs Tinker Pay
+
+Digital goods in the app are sold with `purchase`, as the App Store and Google Play require. Tinker Pay is for what the stores allow outside their billing and needs a signed-in customer. A `USE_STORE_BILLING` error means the merchant keeps that product on store billing.
+
+```ts
+const methods = await Tinker.getPaymentMethods({ currency: 'KES', country: 'KE' }); // currency is required on Android
+const outcome = await Tinker.pay({ package: pkg, method: methods[0], details: { phone: '2547...' } }); // or { productId }
+await Tinker.cancelSubscription(subscriptionId);   // Tinker-billed subscriptions
+await Tinker.showManageSubscriptions();            // store-billed subscriptions
+```
+
+`pay` returns `{ type: 'success', customerInfo } | { type: 'pending', paymentId } | { type: 'cancelled' } | { type: 'failed', status }`. Wallet methods are left out of `getPaymentMethods`.
+
+## Errors
+
+Native errors are mapped to the web SDK classes where they mean the same: `errors.NetworkError` and `errors.ApiError` (`errorCode`, `httpStatus`, `requestId`, `retryAfter`). Native-only, all extending `errors.TinkerError`: `NotConfiguredError`, `ProductUnavailableError`, `LoginRequiredError`, `UseStoreBillingError`, `WalletNotSupportedError`, `BillingUnavailableError`, and `NativeModuleNotLinkedError` (module missing, for example in Expo Go). Messages come from the native SDKs and say what to check. Other native failures (`NO_ACTIVITY`, `UNKNOWN_PACKAGE`, `UNVERIFIED_TRANSACTION`, ...) are a `TinkerError` with that `code`.
+
+## Web client
+
+Customer access without the native module, using a server-issued token.
 
 Your backend mints the customer token with the server SDK (`POST /v1/merchant/customers/{id}/token`):
 
@@ -31,7 +106,7 @@ Create the client once, outside components or with `useMemo`, not on every rende
 
 ## Hooks
 
-Each returns `{ data, error, loading, refresh }`.
+`useCustomerInfo`, `useEntitlement` and `useOfferings` return `{ data, error, loading, refresh }` and take either a `TinkerClient` or the native `Tinker`.
 
 ```tsx
 import { useCustomerInfo, useEntitlement, useOfferings } from 'tinker-payments-react-native-sdk';
@@ -55,9 +130,9 @@ await Linking.openURL(await tinker.paywallUrl({ returnUrl: 'myapp://after-purcha
 
 The URL carries `pk`, the current customer token, `return_url` and the optional `offering` (omit it for the current offering), all URL-encoded. The hosted page only accepts a `https` return URL (or `http://localhost`), so use a universal link or an https page that opens your app. The customer comes back with `package`, `offering`, `product_id` and `billing_period` appended. Pass `paywallBaseUrl` to the client to override the site origin (default `https://tinkerpayments.com`, path `/paywall`).
 
-## Purchases
+## Backend-started purchases
 
-Purchases are started from your backend with the server SDK's payment initiate, using `productId`, `externalCustomerId` and `presentedOfferingId`.
+Web purchases can also be started from your backend with the server SDK's payment initiate, using `productId`, `externalCustomerId` and `presentedOfferingId`.
 
 ## Local development
 
