@@ -1,6 +1,6 @@
 {
   "name": "tinker-payments-react-native-sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "React Native SDK for Tinker Payments: customer access, in-app purchases and Tinker Pay",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -49,6 +49,6 @@
   },
   "peerDependencies": {
     "react": ">=18",
-    "react-native": ">=0.74"
+    "react-native": ">=0.75"
   }
 }

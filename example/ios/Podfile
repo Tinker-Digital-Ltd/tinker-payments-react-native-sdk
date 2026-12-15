@@ -16,7 +16,6 @@ end
 
 target 'TinkerExample' do
   config = use_native_modules!
-  pod 'TinkerPayments', :path => '../../../tinker-payments-ios-sdk'
 
   use_react_native!(
     :path => config[:reactNativePath],

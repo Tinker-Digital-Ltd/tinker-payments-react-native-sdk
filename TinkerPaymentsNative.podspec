@@ -13,6 +13,10 @@ Pod::Spec.new do |s|
   s.source = { :git => 'https://github.com/Tinker-Digital-Ltd/tinker-payments-react-native-sdk.git', :tag => s.version.to_s }
   s.swift_version = '5.9'
   s.source_files = 'ios/**/*.{h,m,swift}'
-  s.dependency 'TinkerPayments', '~> 0.2'
   install_modules_dependencies(s)
+  spm_dependency(s,
+    url: 'https://github.com/Tinker-Digital-Ltd/tinker-payments-ios-sdk.git',
+    requirement: { kind: 'upToNextMajorVersion', minimumVersion: '0.2.0' },
+    products: ['TinkerPayments']
+  )
 end

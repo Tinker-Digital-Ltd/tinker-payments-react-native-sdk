@@ -11,7 +11,7 @@ npm install tinker-payments-react-native-sdk
 cd ios && pod install
 ```
 
-Requires React Native 0.74+, iOS 15+, Android minSdk 23. Autolinking does the rest; rebuild the app after installing. The module is a legacy-bridge module: it runs on the old architecture and through React Native's interop layer on the New Architecture.
+Requires React Native 0.75+, iOS 15+, Android minSdk 23. Autolinking does the rest; rebuild the app after installing. The module is a legacy-bridge module: it runs on the old architecture and through React Native's interop layer on the New Architecture.
 
 It does not run in Expo Go. Use a development build (`npx expo prebuild` then `npx expo run:ios` / `run:android`, or EAS Build).
 
@@ -20,7 +20,7 @@ It does not run in Expo Go. Use a development build (`npx expo prebuild` then `n
 The module uses the Tinker native SDKs:
 
 - Android: `ke.co.tinker:payments-android:0.2.4` comes from Maven Central; nothing to add.
-- iOS: the `TinkerPayments` pod is not on CocoaPods trunk, so add `pod 'TinkerPayments', :git => 'https://github.com/Tinker-Digital-Ltd/tinker-payments-ios-sdk.git', :tag => '0.2.0'` to the app target in your `Podfile`.
+- iOS: `pod install` adds the `TinkerPayments` Swift package from GitHub; nothing to add. Remove any `pod 'TinkerPayments'` line left from an earlier version.
 
 Add the In-App Purchase capability to the iOS target.
 

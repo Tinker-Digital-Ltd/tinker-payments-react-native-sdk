@@ -2066,7 +2066,6 @@ PODS:
   - ReactNativeDependencies (0.89.0)
   - SocketRocket (0.7.1):
     - ReactNativeDependencies
-  - TinkerPayments (0.2.0)
   - TinkerPaymentsNative (0.2.0):
     - hermes-engine
     - RCTRequired
@@ -2089,7 +2088,6 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - TinkerPayments (~> 0.2)
     - Yoga
   - Yoga (0.0.0):
     - React-Core-prebuilt
@@ -2182,7 +2180,6 @@ DEPENDENCIES:
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
   - ReactNativeDependencies (from `../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
-  - TinkerPayments (from `../../../tinker-payments-ios-sdk`)
   - TinkerPaymentsNative (from `../node_modules/tinker-payments-react-native-sdk`)
   - Yoga (from `build/rncore-facades/Yoga`)
 
@@ -2360,8 +2357,6 @@ EXTERNAL SOURCES:
     :podspec: "../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec"
   SocketRocket:
     :path: build/rndeps-facades/SocketRocket
-  TinkerPayments:
-    :path: "../../../tinker-payments-ios-sdk"
   TinkerPaymentsNative:
     :path: "../node_modules/tinker-payments-react-native-sdk"
   Yoga:
@@ -2454,10 +2449,9 @@ SPEC CHECKSUMS:
   ReactCommon: 5aac59507ae9a978ae0fcddc91deb00897bd34e7
   ReactNativeDependencies: 0a738c857a038978517a576cad35e0bf3bd7b437
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
-  TinkerPayments: 8e6b3561a510c17f9b7dd8e2920d106548a720db
-  TinkerPaymentsNative: 65d79404517938846d4c1390763d4548d48c5316
+  TinkerPaymentsNative: d3eac219656ad625c09c223669be5048fe5c9fce
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: 80abddccb27b4b6d7eff27fc7cc0259e66b8bc81
+PODFILE CHECKSUM: 5f429bba6b40dacbd801b9965bfba0cecbdbe91a
 
 COCOAPODS: 1.16.2
